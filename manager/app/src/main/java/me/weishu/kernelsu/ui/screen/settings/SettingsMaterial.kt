@@ -1,5 +1,6 @@
 package me.weishu.kernelsu.ui.screen.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.UiMode
+import me.weishu.kernelsu.ui.theme.AppThemeStyle
 import me.weishu.kernelsu.ui.component.KsuIsValid
 import me.weishu.kernelsu.ui.component.material.ExpressiveScaffold
 import me.weishu.kernelsu.ui.component.material.SegmentedColumn
@@ -124,16 +126,6 @@ fun SettingPagerMaterial(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
                 content = buildList {
                     add {
-                        SegmentedDropdownItem(
-                            icon = Icons.Filled.DisplaySettings,
-                            title = stringResource(id = R.string.settings_ui_mode),
-                            summary = stringResource(id = R.string.settings_ui_mode_summary),
-                            items = UiMode.entries.map { it.name },
-                            selectedIndex = if (uiState.uiMode == UiMode.Material.value) 1 else 0,
-                            onItemSelected = actions.onSetUiModeIndex
-                        )
-                    }
-                    add {
                         SegmentedListItem(
                             onClick = actions.onOpenTheme,
                             headlineContent = { Text(stringResource(id = R.string.settings_theme)) },
@@ -145,6 +137,26 @@ fun SettingPagerMaterial(
                                     null
                                 )
                             }
+                        )
+                    }
+                    add {
+                        val styles = AppThemeStyle.entries
+                        val current = AppThemeStyle.fromId(uiState.appThemeStyle)
+                        SegmentedDropdownItem(
+                            icon = Icons.Filled.Palette,
+                            title = stringResource(id = R.string.settings_app_theme_style),
+                            items = styles.map { it.label },
+                            selectedIndex = styles.indexOf(current).takeIf { it >= 0 } ?: 0,
+                            onItemSelected = { index -> actions.onSetAppThemeStyle(styles[index].id) }
+                        )
+                    }
+                    add {
+                        SegmentedSwitchItem(
+                            icon = Icons.Filled.Palette,
+                            title = stringResource(id = R.string.settings_theme_monochrome),
+                            summary = stringResource(id = R.string.settings_theme_monochrome_summary),
+                            checked = uiState.themeMonochrome,
+                            onCheckedChange = actions.onSetThemeMonochrome
                         )
                     }
                 }

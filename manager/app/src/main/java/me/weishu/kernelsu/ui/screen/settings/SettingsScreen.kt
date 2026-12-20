@@ -48,6 +48,14 @@ fun SettingPager(
         onSetUiModeIndex = { index ->
             viewModel.setUiMode(if (index == 0) UiMode.Miuix.value else UiMode.Material.value)
         },
+        onSetEnableFloatingBottomBar = viewModel::setEnableFloatingBottomBar,
+        onSetAppThemeStyle = { id ->
+            val preset = me.weishu.kernelsu.ui.theme.AppThemeStyle.fromId(id)
+            viewModel.setAppThemeStyle(preset)
+            viewModel.setKeyColor(me.weishu.kernelsu.ui.theme.accentColorArgb(preset))
+        },
+        onSetThemeMonochrome = viewModel::setThemeMonochrome,
+        onSetColorMode = viewModel::setThemeMode,
         onOpenProfileTemplate = { navigator.push(Route.AppProfileTemplate) },
         onSetSuCompatMode = viewModel::setSuCompatMode,
         onSetKernelUmountEnabled = viewModel::setKernelUmountEnabled,
@@ -62,8 +70,6 @@ fun SettingPager(
         onOpenAbout = { navigator.push(Route.About) },
     )
 
-    when (LocalUiMode.current) {
-        UiMode.Miuix -> SettingPagerMiuix(uiState, actions, bottomInnerPadding)
-        UiMode.Material -> SettingPagerMaterial(uiState, actions, bottomInnerPadding)
-    }
+    // Miuix removed: always use Material UI
+    SettingPagerMaterial(uiState, actions, bottomInnerPadding)
 }

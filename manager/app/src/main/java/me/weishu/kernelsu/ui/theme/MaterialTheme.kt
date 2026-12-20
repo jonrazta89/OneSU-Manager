@@ -20,14 +20,13 @@ fun MaterialKernelSUTheme(
     val systemDarkTheme = isSystemInDarkTheme()
     val darkTheme = appSettings.colorMode.isDark || (appSettings.colorMode.isSystem && systemDarkTheme)
     val amoledMode = appSettings.colorMode.isAmoled
-    val dynamicColor = appSettings.keyColor == 0
 
-    val colorScheme = rememberKernelSUColorScheme(
-        seedColor = if (dynamicColor) Color.Unspecified else Color(appSettings.keyColor),
-        isDark = darkTheme,
-        isAmoled = amoledMode,
-        paletteStyle = appSettings.paletteStyle,
-        colorSpec = appSettings.colorSpec,
+    // OneSU/1Root-style theme (BootDroid preset schemes)
+    val colorScheme = oneUiColorScheme(
+        style = appSettings.appThemeStyle,
+        dark = darkTheme,
+        amoled = amoledMode,
+        monochrome = appSettings.monochrome,
     )
 
     LaunchedEffect(darkTheme) {

@@ -56,12 +56,35 @@ enum class PaletteStyle {
     Cmf,
 }
 
+// Ported from OneSU (BootDroid-style named theme presets).
+enum class AppThemeStyle(val id: String, val label: String) {
+    ONEUI("oneui", "OneUI"),
+    DFROOT("dfroot", "DFRoot"),
+    OCEAN("ocean", "Ocean"),
+    SUNSET("sunset", "Sunset"),
+    FOREST("forest", "Forest"),
+    VIOLET("violet", "Violet"),
+    ROSE("rose", "Rose"),
+    MIDNIGHT("midnight", "Midnight"),
+    GOLD("gold", "Gold"),
+    CRIMSON("crimson", "Crimson");
+
+    companion object {
+        fun fromId(id: String?): AppThemeStyle = when (id) {
+            "default" -> ONEUI
+            else -> entries.find { it.id == id } ?: ONEUI
+        }
+    }
+}
+
 data class AppSettings(
     val colorMode: ColorMode,
     val keyColor: Int,
     val paletteStyle: PaletteStyle,
     val colorSpec: ColorSpec.SpecVersion,
     val miuixPureBlack: Boolean = false,
+    val appThemeStyle: AppThemeStyle = AppThemeStyle.CRIMSON,
+    val monochrome: Boolean = false,
 )
 
 val PaletteStyle.supportsSpec2025: Boolean
@@ -110,7 +133,15 @@ object ThemeController {
             ColorSpec.SpecVersion.SPEC_2025
         }
 
-        return AppSettings(colorMode, keyColor, paletteStyle, colorSpec, repo.miuixPureBlack)
+        return AppSettings(
+            colorMode = colorMode,
+            keyColor = keyColor,
+            paletteStyle = paletteStyle,
+            colorSpec = colorSpec,
+            miuixPureBlack = repo.miuixPureBlack,
+            appThemeStyle = AppThemeStyle.fromId(repo.appThemeStyle),
+            monochrome = repo.themeMonochrome,
+        )
     }
 }
 

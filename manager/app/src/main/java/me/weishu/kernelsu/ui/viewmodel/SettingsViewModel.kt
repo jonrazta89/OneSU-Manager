@@ -48,6 +48,8 @@ class SettingsViewModel(
             val enableWebDebugging = repo.enableWebDebugging
             val colorStyle = repo.colorStyle
             val colorSpec = repo.colorSpec
+            val appThemeStyle = repo.appThemeStyle
+            val themeMonochrome = repo.themeMonochrome
             val isLkmMode = repo.isLkmMode()
 
             // Async loading for natives/features
@@ -111,6 +113,8 @@ class SettingsViewModel(
                     enableWebDebugging = enableWebDebugging,
                     colorStyle = colorStyle,
                     colorSpec = colorSpec,
+                    appThemeStyle = appThemeStyle,
+                    themeMonochrome = themeMonochrome,
                     suCompatStatus = suCompatStatus,
                     suCompatMode = suCompatMode,
                     isSuEnabled = isSuEnabled,
@@ -221,6 +225,16 @@ class SettingsViewModel(
     fun setColorSpec(spec: String) {
         repo.colorSpec = spec
         _uiState.update { it.copy(colorSpec = spec) }
+    }
+
+    fun setAppThemeStyle(style: me.weishu.kernelsu.ui.theme.AppThemeStyle) {
+        repo.appThemeStyle = style.id
+        _uiState.update { it.copy(appThemeStyle = style.id) }
+    }
+
+    fun setThemeMonochrome(enabled: Boolean) {
+        repo.themeMonochrome = enabled
+        _uiState.update { it.copy(themeMonochrome = enabled) }
     }
 
     fun setEnablePredictiveBack(enabled: Boolean) {

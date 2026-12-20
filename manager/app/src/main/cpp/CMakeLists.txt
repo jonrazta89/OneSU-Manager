@@ -1,26 +1,24 @@
-
-# For more information about using CMake with Android Studio, read the
-# documentation: https://d.android.com/studio/projects/add-native-code.html
-
-# Sets the minimum version of CMake required to build the native library.
 cmake_minimum_required(VERSION 3.18.1)
-
 project("kernelsu")
-
-find_package(cxx REQUIRED CONFIG)
-link_libraries(cxx::cxx)
-
-add_library(kernelsu
-        SHARED
-        jni.cc
-        ksu.cc
-        )
-
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    set(NDK_TRIPLE "aarch64-linux-android")
+elseif(ANDROID_ABI STREQUAL "armeabi-v7a")
+    set(NDK_TRIPLE "arm-linux-androideabi")
+elseif(ANDROID_ABI STREQUAL "x86")
+    set(NDK_TRIPLE "i686-linux-android")
+elseif(ANDROID_ABI STREQUAL "x86_64")
+    set(NDK_TRIPLE "x86_64-linux-android")
+elseif(ANDROID_ABI STREQUAL "riscv64")
+    set(NDK_TRIPLE "riscv64-linux-android")
+endif()
+include_directories("/opt/android-ndk-r27d/toolchains/llvm/prebuilt/linux-arm64/sysroot/usr/include/c++/v1")
+link_libraries(
+    "/opt/android-ndk-r27d/toolchains/llvm/prebuilt/linux-arm64/sysroot/usr/lib/${NDK_TRIPLE}/libc++_static.a"
+    "/opt/android-ndk-r27d/toolchains/llvm/prebuilt/linux-arm64/sysroot/usr/lib/${NDK_TRIPLE}/libc++abi.a"
+)
+add_library(kernelsu SHARED jni.cc ksu.cc)
 target_include_directories(kernelsu PRIVATE .)
-
 find_library(log-lib log)
-
 target_link_libraries(kernelsu ${log-lib})
-
 add_library(adbroot SHARED adbroot.cc)
 target_link_libraries(adbroot ${log-lib})
