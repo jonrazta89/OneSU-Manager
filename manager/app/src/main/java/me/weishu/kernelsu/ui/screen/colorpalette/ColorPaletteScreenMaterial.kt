@@ -185,60 +185,6 @@ fun ColorPaletteScreenMaterial(
             }
 
             item {
-                val options = listOf(
-                    listOf(ColorMode.SYSTEM) to stringResource(R.string.settings_theme_mode_system),
-                    listOf(ColorMode.LIGHT) to stringResource(R.string.settings_theme_mode_light),
-                    listOf(ColorMode.DARK) to stringResource(R.string.settings_theme_mode_dark),
-                    listOf(ColorMode.DARK_AMOLED) to stringResource(R.string.settings_theme_mode_dark)
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    options.chunked(4).forEach { rowOptions ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
-                        ) {
-                            rowOptions.forEachIndexed { index, (modes, label) ->
-                                ExpressiveToggleButton(
-                                    checked = currentColorMode in modes,
-                                    onCheckedChange = {
-                                        if (it) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-                                            actions.onSetColorMode(modes.first())
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .semantics { role = Role.RadioButton },
-                                    shapes = when (index) {
-                                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                        rowOptions.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = when (modes.first()) {
-                                            ColorMode.SYSTEM -> Icons.Filled.Brightness4
-                                            ColorMode.LIGHT -> Icons.Filled.Brightness7
-                                            ColorMode.DARK -> Icons.Filled.Brightness3
-                                            ColorMode.DARK_AMOLED -> Icons.Filled.Brightness1
-                                            else -> Icons.Filled.Brightness4
-                                        },
-                                        contentDescription = label
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
                 SegmentedColumn(
                     modifier = Modifier.padding(horizontal = 16.dp),
                     content = listOf(

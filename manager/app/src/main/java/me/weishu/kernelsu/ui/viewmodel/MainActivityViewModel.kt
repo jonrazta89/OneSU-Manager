@@ -20,10 +20,8 @@ class MainActivityViewModel(
     private val prefs = ksuApp.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val settingRepo: SettingsRepository = SettingsRepositoryImpl()
     private val mainPageState = MainPageState(savedStateHandle)
-    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == null || key in observedKeys) {
-            _uiState.value = readUiState()
-        }
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        _uiState.value = readUiState()
     }
 
     private val _uiState = MutableStateFlow(readUiState())
@@ -63,6 +61,8 @@ class MainActivityViewModel(
             "key_color",
             "color_style",
             "color_spec",
+            "app_theme_style",
+            "theme_monochrome",
             "page_scale",
             "module_description_max_lines",
             "enable_blur",
