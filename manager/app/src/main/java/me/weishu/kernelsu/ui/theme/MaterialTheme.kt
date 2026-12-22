@@ -60,7 +60,15 @@ fun MaterialKernelSUTheme(
         content = {
             MonetColorsProvider.UpdateCss(colorScheme)
             MiuixTheme(controller = miuixController) {
-                content()
+                val miuixColors = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+                val amoledBlack = appSettings.colorMode.isAmoled && darkTheme
+                if (amoledBlack) {
+                    MiuixTheme(colors = miuixColors.copy(background = androidx.compose.ui.graphics.Color.Black, surface = androidx.compose.ui.graphics.Color.Black)) {
+                        content()
+                    }
+                } else {
+                    content()
+                }
             }
         }
     )
