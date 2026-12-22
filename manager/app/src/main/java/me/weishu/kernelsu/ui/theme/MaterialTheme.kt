@@ -6,10 +6,13 @@ import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowInsetsControllerCompat
 import me.weishu.kernelsu.ui.webui.MonetColorsProvider
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeController as MiuixThemeController
 
 @Composable
 fun MaterialKernelSUTheme(
@@ -39,13 +42,26 @@ fun MaterialKernelSUTheme(
 
     val animatedColorScheme = colorScheme.animateAsState()
 
+    val miuixController = remember(appSettings, darkTheme) {
+        MiuixThemeController(
+            colorSchemeMode = when {
+                darkTheme -> ColorSchemeMode.Dark
+                else -> ColorSchemeMode.Light
+            },
+            keyColor = if (appSettings.monochrome) null else appSettings.appThemeStyle.accentColor(),
+            isDark = darkTheme,
+        )
+    }
+
     MaterialExpressiveTheme(
         colorScheme = animatedColorScheme,
         motionScheme = MotionScheme.expressive(),
         typography = Typography,
         content = {
             MonetColorsProvider.UpdateCss(colorScheme)
-            content()
+            MiuixTheme(controller = miuixController) {
+                content()
+            }
         }
     )
 }
