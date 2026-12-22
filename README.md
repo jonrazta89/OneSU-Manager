@@ -2,7 +2,7 @@
 
 OneSU is a KernelSU-based Android root solution fork with a customized Manager app (OneUI-inspired theme) and workflow/build tweaks.
 
-> Based on upstream [KernelSU](https://github.com/tiann/KernelSU).
+> This repo is based on [diabl0w/KernelSU](https://github.com/diabl0w/KernelSU) (Samsung patches/base), which is based on upstream [KernelSU](https://github.com/tiann/KernelSU).
 
 ## What's in this fork
 
