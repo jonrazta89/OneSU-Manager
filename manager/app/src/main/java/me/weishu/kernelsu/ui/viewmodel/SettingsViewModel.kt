@@ -179,14 +179,8 @@ class SettingsViewModel(
     }
 
     fun setThemeMode(mode: Int) {
-        val currentUiMode = repo.uiMode
-        val effectiveMode = if (currentUiMode == "miuix" && _uiState.value.miuixMonet) {
-            mode + 3
-        } else {
-            mode
-        }
-        repo.themeMode = effectiveMode
-        _uiState.update { it.copy(themeMode = effectiveMode) }
+        repo.themeMode = mode
+        _uiState.update { it.copy(themeMode = mode) }
     }
 
     fun setColorMode(mode: ColorMode) {
