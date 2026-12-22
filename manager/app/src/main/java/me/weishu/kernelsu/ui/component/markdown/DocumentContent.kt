@@ -69,12 +69,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.data.registry.RegistryUrls
-import me.weishu.kernelsu.ui.LocalUiMode
-import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.theme.isInDarkTheme
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.net.URI
 import java.util.IdentityHashMap
 
@@ -299,20 +296,11 @@ private fun String.toDocumentUri(baseUrl: String?): URI? = runCatching {
 @Composable
 private fun documentPalette(): DocumentPalette {
     val dark = isInDarkTheme()
-    return when (LocalUiMode.current) {
-        UiMode.Material -> MaterialTheme.colorScheme.run {
-            DocumentPalette(
-                TextStyle(color = onSurface, fontSize = 15.sp, lineHeight = 23.sp),
-                onSurfaceVariant, primary, outlineVariant, surfaceContainerHigh, surfaceContainerLow, dark,
-            )
-        }
-        UiMode.Miuix -> MiuixTheme.colorScheme.run {
-            DocumentPalette(
-                TextStyle(color = onSurface, fontSize = 15.sp, lineHeight = 23.sp),
-                onSurfaceVariantSummary, primary, outline.copy(alpha = 0.5f),
-                onSurface.copy(alpha = if (dark) 0.08f else 0.045f).compositeOver(surface), surfaceVariant, dark,
-            )
-        }
+    return MaterialTheme.colorScheme.run {
+        DocumentPalette(
+            TextStyle(color = onSurface, fontSize = 15.sp, lineHeight = 23.sp),
+            onSurfaceVariant, primary, outlineVariant, surfaceContainerHigh, surfaceContainerLow, dark,
+        )
     }
 }
 

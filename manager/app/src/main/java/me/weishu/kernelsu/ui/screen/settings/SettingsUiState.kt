@@ -2,12 +2,11 @@ package me.weishu.kernelsu.ui.screen.settings
 
 import androidx.compose.runtime.Immutable
 import com.materialkolor.dynamiccolor.ColorSpec
-import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.theme.PaletteStyle
 
 @Immutable
 data class SettingsUiState(
-    val uiMode: String = UiMode.DEFAULT_VALUE,
+    val uiMode: String = "material",
     val checkUpdate: Boolean = true,
     val checkModuleUpdate: Boolean = true,
     val themeMode: Int = 0,
@@ -71,7 +70,6 @@ data class SettingsScreenActions(
     val onSetCheckUpdate: (Boolean) -> Unit,
     val onSetCheckModuleUpdate: (Boolean) -> Unit,
     val onOpenTheme: () -> Unit,
-    val onSetUiModeIndex: (Int) -> Unit,
     val onSetEnableFloatingBottomBar: (Boolean) -> Unit,
     val onSetAppThemeStyle: (String) -> Unit,
     val onSetThemeMonochrome: (Boolean) -> Unit,

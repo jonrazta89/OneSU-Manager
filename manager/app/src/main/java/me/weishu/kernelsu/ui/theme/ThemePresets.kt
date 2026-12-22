@@ -16,6 +16,7 @@ fun AppThemeStyle.accentColor(): Color = when (this) {
     AppThemeStyle.MIDNIGHT -> Color(0xFF7AA2FF)
     AppThemeStyle.GOLD -> Color(0xFFE0B04A)
     AppThemeStyle.CRIMSON -> Color(0xFFD1001F)
+    AppThemeStyle.NEON -> Color(0xFF00E5A8)
 }
 
 fun accentColorArgb(style: AppThemeStyle): Int = when (style) {
@@ -29,6 +30,7 @@ fun accentColorArgb(style: AppThemeStyle): Int = when (style) {
     AppThemeStyle.MIDNIGHT -> 0xFF7AA2FF.toInt()
     AppThemeStyle.GOLD -> 0xFFE0B04A.toInt()
     AppThemeStyle.CRIMSON -> 0xFFD1001F.toInt()
+    AppThemeStyle.NEON -> 0xFF00E5A8.toInt()
 }
 
 private data class BootDroidSpec(
@@ -52,6 +54,7 @@ private fun spec(style: AppThemeStyle): BootDroidSpec = when (style) {
     AppThemeStyle.MIDNIGHT -> BootDroidSpec(Color(0xFF7AA2FF), Color(0xFF0B1020), Color(0xFF121A2E), Color(0xFF1B2742), Color(0xFFF5F7FF), Color(0xFFFFFFFF), Color(0xFFE4E9F8))
     AppThemeStyle.GOLD -> BootDroidSpec(Color(0xFFE0B04A), Color(0xFF18140D), Color(0xFF221D13), Color(0xFF312A1A), Color(0xFFFFFBF0), Color(0xFFFFFFFF), Color(0xFFF5ECD2))
     AppThemeStyle.CRIMSON -> BootDroidSpec(Color(0xFFD1001F), Color(0xFF1A1012), Color(0xFF241416), Color(0xFF341C20), Color(0xFFFFF6F7), Color(0xFFFFFFFF), Color(0xFFF8E6E9))
+    AppThemeStyle.NEON -> BootDroidSpec(Color(0xFF00E5A8), Color(0xFF081412), Color(0xFF0F1F1B), Color(0xFF18302A), Color(0xFFF2FFFB), Color(0xFFFFFFFF), Color(0xFFDDF7EE))
 }
 
 fun oneUiColorScheme(

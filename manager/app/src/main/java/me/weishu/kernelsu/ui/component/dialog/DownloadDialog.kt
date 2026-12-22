@@ -26,8 +26,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import me.weishu.kernelsu.R
-import me.weishu.kernelsu.ui.LocalUiMode
-import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.component.material.ExpressiveDialog
 import me.weishu.kernelsu.ui.component.moveFocusOnTab
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
@@ -41,10 +39,7 @@ fun DownloadDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    when (LocalUiMode.current) {
-        UiMode.Miuix -> DownloadDialogMiuix(show, onConfirm, onDismiss)
-        UiMode.Material -> DownloadDialogMaterial(show, onConfirm, onDismiss)
-    }
+     DownloadDialogMaterial(show, onConfirm, onDismiss)
 }
 
 @Composable

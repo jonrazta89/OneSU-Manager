@@ -7,8 +7,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.materialkolor.dynamiccolor.ColorSpec
 import me.weishu.kernelsu.data.repository.SettingsRepository
 import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
-import me.weishu.kernelsu.ui.LocalUiMode
-import me.weishu.kernelsu.ui.UiMode
 
 enum class ColorMode(val value: Int) {
     SYSTEM(0),
@@ -67,7 +65,8 @@ enum class AppThemeStyle(val id: String, val label: String) {
     ROSE("rose", "Rose"),
     MIDNIGHT("midnight", "Midnight"),
     GOLD("gold", "Gold"),
-    CRIMSON("crimson", "Crimson");
+    CRIMSON("crimson", "Crimson"),
+    NEON("neon", "Neon");
 
     companion object {
         fun fromId(id: String?): AppThemeStyle = when (id) {
@@ -148,21 +147,14 @@ object ThemeController {
 @Composable
 fun KernelSUTheme(
     appSettings: AppSettings = ThemeController.getAppSettings(),
-    uiMode: UiMode = LocalUiMode.current,
+    
     content: @Composable () -> Unit
 ) {
 
-    when (uiMode) {
-        UiMode.Miuix -> MiuixKernelSUTheme(
-            appSettings = appSettings,
-            content = content
-        )
-
-        UiMode.Material -> MaterialKernelSUTheme(
-            appSettings = appSettings,
-            content = content
-        )
-    }
+     MaterialKernelSUTheme(
+        appSettings = appSettings,
+        content = content
+    )
 }
 
 @Composable
