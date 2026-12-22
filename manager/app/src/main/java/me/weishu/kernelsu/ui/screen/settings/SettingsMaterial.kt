@@ -61,7 +61,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.weishu.kernelsu.R
-import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.theme.AppThemeStyle
 import me.weishu.kernelsu.ui.component.KsuIsValid
 import me.weishu.kernelsu.ui.component.material.ExpressiveScaffold
@@ -175,6 +174,7 @@ fun SettingPagerMaterial(
                                         AppThemeStyle.MIDNIGHT -> androidx.compose.ui.graphics.Color(0xFF7AA2FF)
                                         AppThemeStyle.GOLD -> androidx.compose.ui.graphics.Color(0xFFE0B04A)
                                         AppThemeStyle.CRIMSON -> androidx.compose.ui.graphics.Color(0xFFD1001F)
+                                        AppThemeStyle.NEON -> androidx.compose.ui.graphics.Color(0xFF00E5A8)
                                     }
                                     Box(
                                         modifier = Modifier

@@ -51,8 +51,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import me.weishu.kernelsu.data.registry.RegistryUrls
 import me.weishu.kernelsu.ksuApp
-import me.weishu.kernelsu.ui.LocalUiMode
-import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.component.svg.SvgInput
 import me.weishu.kernelsu.ui.component.svg.renderSvg
 import me.weishu.kernelsu.ui.theme.isInDarkTheme
@@ -114,10 +112,7 @@ internal class DocumentImage internal constructor(
                     },
                 )
                 null -> if (alt.isNotBlank()) {
-                    val color = when (LocalUiMode.current) {
-                        UiMode.Material -> MaterialTheme.colorScheme.onSurface
-                        UiMode.Miuix -> MiuixTheme.colorScheme.onBackground
-                    }
+                    val color =  MaterialTheme.colorScheme.onSurface
                     BasicText(
                         text = alt,
                         modifier = Modifier.clearAndSetSemantics {},
