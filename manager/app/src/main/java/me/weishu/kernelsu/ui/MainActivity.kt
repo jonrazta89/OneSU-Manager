@@ -331,12 +331,12 @@ fun MainScreen(
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
     val useNavigationRail = useNavigationRail(enableFloatingBottomBar)
     val isFullFeatured = Natives.isFullFeatured()
-    val glassRailState = if (useNavigationRail && false && isFullFeatured) {
+    val glassRailState = if (useNavigationRail && false) {
         rememberMiuixNavigationRailState()
     } else {
         null
     }
-    val materialRailState = if (useNavigationRail && true && isFullFeatured) {
+    val materialRailState = if (useNavigationRail && true) {
         rememberMaterialNavigationRailState()
     } else {
         null
@@ -357,7 +357,7 @@ fun MainScreen(
         PagerInterceptionMode.Native
     }
     val interceptPagerGestures = pagerMode == PagerInterceptionMode.CrossAxis
-    var userScrollEnabled by remember(isFullFeatured) { mutableStateOf(isFullFeatured) }
+    var userScrollEnabled by remember { mutableStateOf(true) }
 
     val enableNavigationBadge = LocalEnableNavigationBadge.current
     val badgeEnabled = enableNavigationBadge && isFullFeatured
