@@ -115,5 +115,5 @@ fun BottomBar(
     navigationBadge: NavigationBadgeState,
     modifier: Modifier = Modifier,
 ) {
-     BottomBarMaterial(navigationBadge)
+    BottomBarMiuix(blurBackdrop, backdrop, navigationBadge, modifier)
 }
