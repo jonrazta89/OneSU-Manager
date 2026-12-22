@@ -75,12 +75,12 @@ fun oneUiColorScheme(
         else -> s.bgLight
     }
     val surface = when {
-        amoled && dark -> Color(0xFF0A0A0A)
+        amoled && dark -> Color(0xFF000000)
         dark -> s.surfaceDark
         else -> s.surfaceLight
     }
     val surfaceHigh = when {
-        amoled && dark -> Color(0xFF161616)
+        amoled && dark -> Color(0xFF111111)
         dark -> s.surfaceHighDark
         else -> s.surfaceHighLight
     }
@@ -115,12 +115,12 @@ fun oneUiColorScheme(
             onSurfaceVariant = onSurfaceVariant,
             outline = outline,
             outlineVariant = outlineVariant,
-            surfaceContainerLowest = surface,
-            surfaceContainerLow = surface,
+            surfaceContainerLowest = Color.Black.takeIf { amoled && dark } ?: surface,
+            surfaceContainerLow = Color.Black.takeIf { amoled && dark } ?: surface,
             surfaceContainer = surfaceHigh,
             surfaceContainerHigh = surfaceHigh,
-            surfaceContainerHighest = Color(0xFF404043),
-            surfaceDim = surface,
+            surfaceContainerHighest = if (amoled && dark) Color(0xFF1A1A1A) else Color(0xFF404043),
+            surfaceDim = Color.Black.takeIf { amoled && dark } ?: surface,
             surfaceBright = surfaceHigh,
         )
     } else {
