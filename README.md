@@ -6,9 +6,9 @@ OneSU is a KernelSU-based Android root solution fork with a customized Manager a
 
 ## What's in this fork
 
-- **OneSU Manager branding/package**
+- **1SU Manager branding/package**
   - App package: `one.su.kernelsu`
-  - Manager name: OneSU
+  - Manager name: 1SU
 - **Material UI (Miuix screens removed, nav deps kept)**
   - Floating bottom navigation bar
   - Navigation bar visible even without root
