@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-26
+
+### ksud
+- Reset `crashrecovery.rescue_boot_count` during emulated soft reboot so OEM rescue/crash-recovery monitoring (RescueParty) does not turn a soft restart into a full reboot.
+
 ## 2026-12-22 (theme-fix)
 
 ### Manager / UI
