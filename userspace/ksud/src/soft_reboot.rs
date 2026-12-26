@@ -136,10 +136,37 @@ fn reset_boot_completed() -> Result<()> {
     info!("reset boot complete prop to 0");
     rp.set("sys.boot_completed", "0")
         .context("Failed to set sys.boot_completed to 0")?;
-    // Avoid running into rescue party
-    info!("reset crashrecovery prop to 0");
-    rp.set("crashrecovery.rescue_boot_count", "0")
-        .context("Failed to set crashrecovery.rescue_boot_count to 0")?;
+    // Avoid running into rescue party / OEM boot-monitors on an emulated userspace
+    // restart. Reset both the AOSP CrashRecovery counters and legacy sys.rescue_*
+    // properties; a 1 -> 0 transition of sys.boot_completed on a live system would
+    // otherwise be counted as a failed boot and trigger a full WARM_REBOOT.
+    info!("reset crash recovery state");
+    for prop in [
+        "crashrecovery.rescue_boot_count",
+        "crashrecovery.rescue_boot_start",
+        "crashrecovery.boot_mitigation_count",
+        "crashrecovery.boot_mitigation_start",
+        "crashrecovery.attempting_reboot",
+        "crashrecovery.attempting_factory_reset",
+        "crashrecovery.max_rescue_level_attempted",
+        "sys.rescue_boot_count",
+        "sys.rescue_boot_start",
+        "sys.boot_mitigation_start",
+        "sys.boot_mitigation_count",
+        "sys.attempting_reboot",
+        "sys.attempting_factory_reset",
+        "sys.max_rescue_level_attempted",
+        "sys.rescue_level",
+        "sys.rescuepartyplus.temp_mitigation_count",
+    ] {
+        if let Err(e) = rp.set(prop, "0") {
+            warn!("failed to reset {prop}: {e}");
+        }
+    }
+    // PackageWatchdog reloads the mitigation count from this file on every boot event.
+    if let Err(e) = std::fs::write("/metadata/watchdog/mitigation_count.txt", "0") {
+        warn!("failed to reset mitigation count metadata: {e}");
+    }
     Ok(())
 }
 
