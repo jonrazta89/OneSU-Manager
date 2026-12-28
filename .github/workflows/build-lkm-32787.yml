@@ -1,0 +1,34 @@
+name: Build LKM 32787-7
+
+on:
+  workflow_dispatch:
+    inputs:
+      kmi:
+        description: 'KMI version'
+        required: false
+        default: 'android16-6.12'
+        type: string
+      expected_size:
+        description: 'expected signature size (onesu-release.jks cert = 856 bytes)'
+        required: false
+        default: '0x358'
+        type: string
+      expected_hash:
+        description: 'expected signature hash (onesu-release.jks cert SHA-256)'
+        required: false
+        default: 'bc0cca2c7592bccf4d6f1a382844160d2ad9e8c3eeda4090b50bdbeba0e52abc'
+        type: string
+      package_name:
+        description: 'package name of manager'
+        required: false
+        default: 'one.su.kernelsu'
+        type: string
+
+jobs:
+  build-lkm:
+    uses: ./.github/workflows/ddk-lkm.yml
+    with:
+      kmi: ${{ inputs.kmi }}
+      package_name: ${{ inputs.package_name }}
+      expected_size: ${{ inputs.expected_size }}
+      expected_hash: ${{ inputs.expected_hash }}
