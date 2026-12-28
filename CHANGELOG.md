@@ -1,5 +1,10 @@
 # Changelog
 
+## 32792-7-r2 — 2026-12-28
+
+- Documentation cleanup: removed the contributors line from README credits and the credit line from the 32792-7 release section.
+- No code changes since 32792-7; APK and `android16-6.12_kernelsu.ko` are identical to the 32792-7 release (Manager `32792` / `32792-7`, signed with `onesu-release.jks` cert `bc0cca2c…`).
+
 ## 32792-7 — 2026-12-28
 
 ### Highlights
@@ -15,7 +20,6 @@
 ### Upgrade notes
 - Install the APK over any previous `bc0c…`-signed 1SU build (same signing key).
 - Load the matching `android16-6.12_kernelsu.ko` from this release (or the one embedded in the APK) if your kernel still expects a different manager cert.
-- Base fork credit: based on https://github.com/diabl0w/KernelSU — thanks to @wreckless for kernel updates; upstream https://github.com/tiann/KernelSU.
 
 ## 2026-12-28
 
