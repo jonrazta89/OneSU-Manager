@@ -78,9 +78,9 @@ class HomeViewModel(
         val managerVersionCodeText = "${managerVersion.versionCode}-${managerUAPIVersion}"
         val managerVersionText =
             if (managerVersion.versionName == managerVersionCodeText) {
-                managerVersion.versionName
+                "1SU-Manager ${managerVersion.versionName}"
             } else {
-                "${managerVersion.versionName} ($managerVersionCodeText)"
+                "1SU-Manager ${managerVersion.versionName} ($managerVersionCodeText)"
             }
 
         return HomeUiState(
