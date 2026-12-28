@@ -164,9 +164,9 @@ $(warning -- KernelSU: Git not detected, make sure git is installed in your PATH
 endif
 
 
-# Pinned release version (must match manager/ksud 2.0 / 40000). The DDK build
+# Pinned release version (must match manager/ksud 32792-7). The DDK build
 # container may not detect a git repo, so never fall back to the upstream 16.
-KSU_VERSION ?= 40000
+KSU_VERSION ?= 32792
 $(info -- KernelSU version: $(KSU_VERSION))
 ccflags-y += -DKSU_VERSION=$(KSU_VERSION)
 

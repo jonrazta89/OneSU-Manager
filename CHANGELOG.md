@@ -6,10 +6,10 @@
 - Upstream `KernelSU_v3.3.2-25-gae784c87.apk` (diabl0w latest build, package `me.weishu.kernelsu`) is attached to the v2.0 release for reference/testing.
 - Updated to UAPI 7, as many modules are now being updated from UAPI 6. If you don't know what that means, take a look at this version, v3.3.2-25-gae784c87 (40000-7), notice the -7, that is your UAPI version. If yours is -6, expect to see modules stop working soon and will request that your manager is updated to UAPI 7.
 
-- Version scheme cleaned up: Manager, ksud and kernel now report **2.0** (Manager versionCode / kernel version `40000`, UAPI 7), replacing the `32792-7` numbering.
+- Version pinned to `32792-7` across kernel, ksud and Manager (kernel always reports 32792, UAPI 7) so LKM and Manager versions always match.
 - Synced from diabl0w `diablow-uapi7-latest`: UAPI 7 with UID policy snapshots in-kernel, updated kernel hooks/sepolicy and ksud.
 - LKM expects the OneSU release cert (`bc0cca2c…`, size `0x358`) and package `one.su.kernelsu`; Manager APK signed with the same release key (`onesu-release.jks`, v2 scheme).
-- Manager Home shows `1SU-Manager 2.0 (40000-7)`; kernel reports `40000-7`.
+- Manager Home shows `1SU-Manager 32792-7`; kernel reports `32792-7`.
 - Extended CrashRecovery reset on emulated soft reboot kept, so soft restart is not forced into a full reboot.
 - Previous `32792-7-r2` release/tag removed (superseded by v2.0); identical code base to 32792-7 apart from the version bump.
 

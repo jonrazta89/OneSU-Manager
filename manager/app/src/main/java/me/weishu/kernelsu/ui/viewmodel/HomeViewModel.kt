@@ -75,13 +75,7 @@ class HomeViewModel(
         val lkmMode = ksuVersion?.let { if (kernelVersion.isGKI()) Natives.isLkmMode else null }
         val isRootAvailable = rootAvailable()
         val managerVersion = getManagerVersion(ksuApp)
-        val managerVersionCodeText = "${managerVersion.versionCode}-${managerUAPIVersion}"
-        val managerVersionText =
-            if (managerVersion.versionName == managerVersionCodeText) {
-                "1SU-Manager ${managerVersion.versionName}"
-            } else {
-                "1SU-Manager ${managerVersion.versionName} ($managerVersionCodeText)"
-            }
+        val managerVersionText = "1SU-Manager ${managerVersion.versionName}"
 
         return HomeUiState(
             kernelVersion = kernelVersion,
