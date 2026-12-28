@@ -75,6 +75,13 @@ class HomeViewModel(
         val lkmMode = ksuVersion?.let { if (kernelVersion.isGKI()) Natives.isLkmMode else null }
         val isRootAvailable = rootAvailable()
         val managerVersion = getManagerVersion(ksuApp)
+        val managerVersionCodeText = "${managerVersion.versionCode}-${managerUAPIVersion}"
+        val managerVersionText =
+            if (managerVersion.versionName == managerVersionCodeText) {
+                managerVersion.versionName
+            } else {
+                "${managerVersion.versionName} ($managerVersionCodeText)"
+            }
 
         return HomeUiState(
             kernelVersion = kernelVersion,
@@ -96,7 +103,7 @@ class HomeViewModel(
             currentManagerVersionCode = managerVersion.versionCode,
             systemInfo = SystemInfo(
                 kernelVersion = Os.uname().release,
-                managerVersion = "${managerVersion.versionName} (${managerVersion.versionCode}-${managerUAPIVersion})",
+                managerVersion = managerVersionText,
                 deviceModel = resolveDeviceName(),
                 fingerprint = Build.FINGERPRINT,
                 selinuxStatus = getSELinuxStatusRaw(),
