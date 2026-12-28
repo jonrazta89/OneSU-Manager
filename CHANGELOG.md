@@ -3,6 +3,7 @@
 ## v2.0 — 2026-12-28
 
 - Updated 1SU app based on latest KSU sources and diabl0w's repo.
+- Upstream `KernelSU_v3.3.2-25-gae784c87.apk` (diabl0w latest build, package `me.weishu.kernelsu`) is attached to the v2.0 release for reference/testing.
 - Updated to UAPI 7, as many modules are now being updated from UAPI 6. If you don't know what that means, take a look at this version, v3.3.2-25-gae784c87 (40000-7), notice the -7, that is your UAPI version. If yours is -6, expect to see modules stop working soon and will request that your manager is updated to UAPI 7.
 
 - Version scheme cleaned up: Manager, ksud and kernel now report **2.0** (Manager versionCode / kernel version `40000`, UAPI 7), replacing the `32792-7` numbering.
