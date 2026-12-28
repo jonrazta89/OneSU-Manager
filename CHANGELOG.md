@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.0 — 2026-12-28
+
+- Version scheme cleaned up: Manager, ksud and kernel now report **2.0** (Manager versionCode / kernel version `40000`, UAPI 7), replacing the `32792-7` numbering.
+- Synced from diabl0w `diablow-uapi7-latest`: UAPI 7 with UID policy snapshots in-kernel, updated kernel hooks/sepolicy and ksud.
+- LKM expects the OneSU release cert (`bc0cca2c…`, size `0x358`) and package `one.su.kernelsu`; Manager APK signed with the same release key (`onesu-release.jks`, v2 scheme).
+- Manager Home shows `1SU-Manager 2.0 (40000-7)`; kernel reports `40000-7`.
+- Extended CrashRecovery reset on emulated soft reboot kept, so soft restart is not forced into a full reboot.
+- Previous `32792-7-r2` release/tag removed (superseded by v2.0); identical code base to 32792-7 apart from the version bump.
+
+### Upgrade notes
+- Install the APK over any previous `bc0c…`-signed 1SU build (same signing key, higher versionCode).
+- Load the matching `android16-6.12_kernelsu.ko` from this release (or the one embedded in the APK).
+
 ## 32792-7-r2 — 2026-12-28
 
 - Documentation cleanup: removed the contributors line from README credits and the credit line from the 32792-7 release section.

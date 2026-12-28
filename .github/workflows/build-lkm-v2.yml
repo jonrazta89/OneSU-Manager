@@ -1,4 +1,4 @@
-name: Build LKM 32792-7
+name: Build LKM v2.0
 
 on:
   workflow_dispatch:
