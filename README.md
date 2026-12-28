@@ -67,4 +67,3 @@ The default manager package name for LKMs is `one.su.kernelsu`.
 - Upstream: [tiann/KernelSU](https://github.com/tiann/KernelSU)
 - Samsung patches/base work used for this repo: [diabl0w/KernelSU](https://github.com/diabl0w/KernelSU)
 - Huge thanks to [@wreckless](https://github.com/wreckless) for updating the kernel (helped make OneSU-Manager possible)
-- KernelSU contributors and community
