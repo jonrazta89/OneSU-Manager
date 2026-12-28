@@ -29,8 +29,8 @@
 #include "feature/module_blacklist.h"
 #include "feature/shell_su_adb_only.h"
 #include "infra/symbol_resolver.h"
-#include "compat/jailbreak.h"
 #include "preinit/preinit.h"
+#include "compat/jailbreak.h"
 
 #if defined(__x86_64__) && !defined(CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER)
 #include <asm/cpufeature.h>
@@ -144,6 +144,7 @@ int __init kernelsu_init(void)
 
     pr_info("initializing symbol resolver\n");
     ksu_init_symbol_resolver();
+    init_jailbreak();
 
     ret = ksu_selinux_inode_init();
     if (ret) {

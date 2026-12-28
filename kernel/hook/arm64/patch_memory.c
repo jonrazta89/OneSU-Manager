@@ -178,6 +178,7 @@ static int ksu_patch_text_cb(void *arg)
 int ksu_patch_text(void *dst, void *src, size_t len, int flags)
 {
     int ret;
+
     if (static_branch_unlikely(&ksu_rkp_key) && len == sizeof(void *))
         return ksu_rkp_branch_patch(dst, src);
 

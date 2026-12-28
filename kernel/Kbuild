@@ -1,5 +1,4 @@
 kernelsu-objs := core/init.o
-
 kernelsu-objs += compat/jailbreak.o compat/kdp.o compat/defex.o compat/rkp.o
 
 kernelsu-objs += feature/kernel_umount.o
@@ -38,6 +37,7 @@ endif
 kernelsu-objs += policy/allowlist.o
 kernelsu-objs += policy/app_profile.o
 kernelsu-objs += policy/feature.o
+kernelsu-objs += policy/uid_policy.o
 
 kernelsu-objs += runtime/boot_event.o
 kernelsu-objs += runtime/ksud_integration.o
@@ -164,9 +164,9 @@ $(warning -- KernelSU: Git not detected, make sure git is installed in your PATH
 endif
 
 
-# Pinned release version (must match manager/ksud 32787-7). The DDK build
+# Pinned release version (must match manager/ksud 32792-7). The DDK build
 # container may not detect a git repo, so never fall back to the upstream 16.
-KSU_VERSION ?= 32787
+KSU_VERSION ?= 32792
 $(info -- KernelSU version: $(KSU_VERSION))
 ccflags-y += -DKSU_VERSION=$(KSU_VERSION)
 

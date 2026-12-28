@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-28
+
+### Sync / Kernel / ksud
+- Synced kernel, userspace, UAPI headers and workflows from diabl0w `diablow-uapi7-latest` (UAPI 7 with UID policy snapshots implemented in kernel).
+- Pinned release version to `32792-7` across kernel (`KSU_VERSION`), ksud and Manager; kernel now always reports 32792 even when git detection fails in the DDK container.
+- Set LKM manager cert expectations to the OneSU release key (`bc0cca2c…`, size `0x358`) and manager package to `one.su.kernelsu`.
+- Kept the extended CrashRecovery reset on emulated soft reboot.
+
 ## 2026-12-26
 
 ### ksud
