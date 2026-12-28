@@ -1,5 +1,22 @@
 # Changelog
 
+## 32792-7 — 2026-12-28
+
+### Highlights
+- New release synced from diabl0w `diablow-uapi7-latest`: UAPI 7 with UID policy snapshots implemented in-kernel (`kernel/policy/uid_policy.c`), updated kernel hooks, sepolicy handling and ksud.
+- Release version pinned to `32792-7` across kernel, ksud and Manager (kernel always reports 32792, even when git detection fails in the DDK build container — no more `16-7` fallback).
+- LKM rebuilt expecting the OneSU release signing cert (`bc0cca2c…`, size `0x358`) and manager package `one.su.kernelsu`; Manager APK is signed with the same release key (`onesu-release.jks`, v2 scheme).
+- Manager Home now shows `1SU-Manager 32792-7` (no duplicated version text).
+
+### Kernel / ksud
+- Extended CrashRecovery reset on emulated soft reboot kept (`crashrecovery.*`, legacy `sys.rescue_*`, `/metadata/watchdog/mitigation_count.txt`) so soft restart is not forced into a full reboot by RescueParty/OEM boot monitors.
+- Bundled `android16-6.12_kernelsu.ko` rebuilt from this tree and embedded in the Manager APK's ksud.
+
+### Upgrade notes
+- Install the APK over any previous `bc0c…`-signed 1SU build (same signing key).
+- Load the matching `android16-6.12_kernelsu.ko` from this release (or the one embedded in the APK) if your kernel still expects a different manager cert.
+- Base fork credit: based on https://github.com/diabl0w/KernelSU — thanks to @wreckless for kernel updates; upstream https://github.com/tiann/KernelSU.
+
 ## 2026-12-28
 
 ### Sync / Kernel / ksud
