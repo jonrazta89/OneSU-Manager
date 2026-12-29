@@ -18,6 +18,8 @@
 #include "runtime/ksud_boot.h"
 #include "ksu.h"
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 9, 0)
+
 static bool ksu_kernel_umount_enabled = true;
 
 static int kernel_umount_feature_get(u64 *value)
@@ -136,3 +138,22 @@ void __exit ksu_kernel_umount_exit(void)
 {
     ksu_unregister_feature_handler(KSU_FEATURE_KERNEL_UMOUNT);
 }
+
+#else /* Linux < 5.9: no path_umount */
+
+void ksu_kernel_umount_init(void)
+{
+}
+
+void ksu_kernel_umount_exit(void)
+{
+}
+
+int ksu_handle_umount(uid_t old_uid, uid_t new_uid)
+{
+    (void)old_uid;
+    (void)new_uid;
+    return 0;
+}
+
+#endif

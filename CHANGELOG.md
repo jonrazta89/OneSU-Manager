@@ -13,6 +13,17 @@
   - `wait_for_boot_completed` now has a 180 s timeout instead of waiting forever.
   - Soft reboot progress is logged to `/data/adb/ksu/log/soft-reboot.log` for diagnostics.
 
+### Kernel / LKM: android10-4.19 support
+- Added a Linux 4.19 kernel module build (`android10-4.19_kernelsu.ko`) embedded in the Manager APK alongside the GKI 5.10+ modules.
+  - Built against AOSP `deprecated/android-4.19-gki-dev` (4.19.65 GKI devconfig), version `32792`, UAPI 7, OneSU release cert `bc0cca2c…` (size `0x358`), package `one.su.kernelsu`.
+  - Compile compatibility layer: `kernel/compat/linux419.h`, `kernel/compat/linux/minmax.h`, `kernel/compat/linux/pgtable.h`, `kernel/compat/uapi/linux/mount.h` (nofault helpers, `TWA_RESUME`, `MODULE_IMPORT_NS`, `fallthrough`, `strscpy_pad`, pmd/pud leaf helpers).
+  - 4.19 SELinux compat: `kernel/selinux/compat419.c` and `kernel/feature/selinux_hide_compat419.c` — runtime sepolicy patching and SELinux hide are disabled on 4.19 (struct layouts changed after 4.19); the module keeps the current SELinux domain and expects SELinux permissive (jailbreak), as with other 4.19 KernelSU ports.
+  - 4.19 syscall table direct hooks (`hook/arm64/syscall_hook.c`, `hook/syscall_hook_manager.c`), plus version guards for seccomp cache, kernel umount, file wrapper, su mount ns, package observer and app profile.
+  - `kernel/Kbuild` auto-detects `VERSION.PATCHLEVEL == 4.19` and enables `KSU_419=1`.
+  - `ksud` `get_current_kmi()` maps Linux 4.19 (no `androidN` suffix in uname/vermagic) to `android10-4.19` for late-load.
+  - New reusable workflow `.github/workflows/lkm-4x.yml` (plus dispatchable `.github/workflows/build-lkm-4x.yml`) and added to `.github/workflows/build-lkm.yml` so `android10-4.19_kernelsu.ko` is built and packaged like the other KMIs.
+  - Note: best-effort generic 4.19 GKI build; Samsung 4.19 devices still need the matching device kernel/cert expectations and permissive SELinux. Based on the 4.19 porting approach documented by the GhostLock ZTE A2322 4.19 KernelSU LKM project.
+
 ## v2.0 — 2026-12-28
 
 - Updated 1SU app based on latest KSU sources and diabl0w's repo.

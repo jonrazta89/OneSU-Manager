@@ -23,7 +23,47 @@
 #include "hook/riscv64/syscall_regs.h"
 #endif
 
-#if defined(CONFIG_HAVE_SYSCALL_TRACEPOINTS) && defined(CONFIG_TRACEPOINTS)
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)
+/* Linux 4.19: syscall tracepoint redirection is unreliable (syscall_trace_enter is
+ * only taken for _TIF_SYSCALL_WORK), so patch the five hooked syscalls directly into
+ * sys_call_table. Each wrapper calls the existing hook, which reaches the original
+ * syscall through the shadow table. */
+static long __nocfi ksu_wrap_setresuid(const struct pt_regs *regs)
+{
+    return ksu_hook_setresuid(__NR_setresuid, regs);
+}
+static long __nocfi ksu_wrap_execve(const struct pt_regs *regs)
+{
+    return ksu_hook_execve(__NR_execve, regs);
+}
+static long __nocfi ksu_wrap_execveat(const struct pt_regs *regs)
+{
+    return ksu_hook_execveat(__NR_execveat, regs);
+}
+static long __nocfi ksu_wrap_newfstatat(const struct pt_regs *regs)
+{
+    return ksu_hook_newfstatat(__NR_newfstatat, regs);
+}
+static long __nocfi ksu_wrap_faccessat(const struct pt_regs *regs)
+{
+    return ksu_hook_faccessat(__NR_faccessat, regs);
+}
+
+static void ksu_install_direct_hooks_419(void)
+{
+    if (!ksu_syscall_table) {
+        pr_err("4.19 direct hooks: no sys_call_table\n");
+        return;
+    }
+    ksu_syscall_hook_install_direct(__NR_setresuid, (syscall_fn_t)ksu_wrap_setresuid);
+    ksu_syscall_hook_install_direct(__NR_execve, (syscall_fn_t)ksu_wrap_execve);
+    ksu_syscall_hook_install_direct(__NR_execveat, (syscall_fn_t)ksu_wrap_execveat);
+    ksu_syscall_hook_install_direct(__NR_newfstatat, (syscall_fn_t)ksu_wrap_newfstatat);
+    ksu_syscall_hook_install_direct(__NR_faccessat, (syscall_fn_t)ksu_wrap_faccessat);
+    ksu_syscall_shadow_activate();
+    pr_info("4.19 direct syscall hooks installed (setresuid/execve/execveat/newfstatat/faccessat)\n");
+}
+#elif defined(CONFIG_HAVE_SYSCALL_TRACEPOINTS) && defined(CONFIG_TRACEPOINTS)
 // sys_enter handler: redirect hooked syscalls to the dispatcher
 static void ksu_sys_enter_handler(void *data, struct pt_regs *regs, long id)
 {
@@ -236,6 +276,9 @@ void __init ksu_syscall_hook_manager_init(void)
 {
     pr_info("hook_manager: ksu_hook_manager_init called\n");
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)
+    ksu_install_direct_hooks_419();
+#else
     // Register syscall hooks via dispatcher
     ksu_register_syscall_hook(__NR_setresuid, ksu_hook_setresuid);
     ksu_register_syscall_hook(__NR_execve, ksu_hook_execve);
@@ -246,6 +289,7 @@ void __init ksu_syscall_hook_manager_init(void)
 #if defined(CONFIG_HAVE_SYSCALL_TRACEPOINTS) && defined(CONFIG_TRACEPOINTS)
     ksu_register_sys_enter();
 #endif
+#endif
 
     ksu_setuid_hook_init();
     ksu_sucompat_init();
@@ -254,6 +298,7 @@ void __init ksu_syscall_hook_manager_init(void)
 void __exit ksu_syscall_hook_manager_exit(void)
 {
     pr_info("hook_manager: ksu_hook_manager_exit called\n");
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 0, 0)
 #if defined(CONFIG_HAVE_SYSCALL_TRACEPOINTS) && defined(CONFIG_TRACEPOINTS)
     if (sys_enter_registered) {
         remove_tp_probes();
@@ -269,6 +314,7 @@ void __exit ksu_syscall_hook_manager_exit(void)
     ksu_unregister_syscall_hook(__NR_execveat);
     ksu_unregister_syscall_hook(__NR_newfstatat);
     ksu_unregister_syscall_hook(__NR_faccessat);
+#endif
 
     ksu_syscall_hook_exit();
 

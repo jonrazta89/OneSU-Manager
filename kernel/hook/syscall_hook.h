@@ -1,6 +1,7 @@
 #ifndef __KSU_H_KSU_SYSCALL_HOOK
 #define __KSU_H_KSU_SYSCALL_HOOK
 #include <asm/syscall.h>
+#include <linux/version.h>
 
 #if defined(__x86_64__)
 typedef sys_call_ptr_t syscall_fn_t;
@@ -46,6 +47,15 @@ void ksu_syscall_table_hook(int nr, syscall_fn_t fn, syscall_fn_t *old);
 // Use this to cleanly undo a direct hook when it is no longer needed
 // (e.g. ksud unhooking __NR_read after init.rc injection is done).
 void ksu_syscall_table_unhook(int nr);
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)
+/* Linux 4.19: direct syscall table hooks. While entries are patched into the real
+ * table, ksu_syscall_table points at a shadow copy so handlers can still call the
+ * original implementation. */
+void ksu_syscall_hook_install_direct(int nr, syscall_fn_t fn);
+void ksu_syscall_shadow_activate(void);
+void ksu_syscall_shadow_restore(void);
+#endif
 
 void ksu_syscall_hook_init(void);
 void ksu_syscall_hook_exit(void);

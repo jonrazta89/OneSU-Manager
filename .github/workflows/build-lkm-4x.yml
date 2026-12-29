@@ -1,0 +1,28 @@
+name: Build LKM (4.19)
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_size:
+        description: 'expected signature size (onesu-release.jks cert = 856 bytes)'
+        required: false
+        default: '0x358'
+        type: string
+      expected_hash:
+        description: 'expected signature hash (onesu-release.jks cert SHA-256)'
+        required: false
+        default: 'bc0cca2c7592bccf4d6f1a382844160d2ad9e8c3eeda4090b50bdbeba0e52abc'
+        type: string
+      package_name:
+        description: 'package name of manager'
+        required: false
+        default: 'one.su.kernelsu'
+        type: string
+
+jobs:
+  build-lkm-4x:
+    uses: ./.github/workflows/lkm-4x.yml
+    with:
+      package_name: ${{ inputs.package_name }}
+      expected_size: ${{ inputs.expected_size }}
+      expected_hash: ${{ inputs.expected_hash }}

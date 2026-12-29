@@ -1,0 +1,111 @@
+name: Build 4.x LKM
+
+on:
+  workflow_call:
+    inputs:
+      package_name:
+        description: 'package name of manager'
+        required: false
+        default: ''
+        type: string
+      expected_size:
+        description: 'expected signature size'
+        required: false
+        default: ''
+        type: string
+      expected_hash:
+        description: 'expected signature hash'
+        required: false
+        default: ''
+        type: string
+
+jobs:
+  build-lkm-4x:
+    name: Build kernelsu.ko for android10-4.19
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          submodules: false
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld llvm flex bison bc libssl-dev libelf-dev \
+            gcc make git gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+
+      - name: Clone Linux 4.19 GKI kernel source
+        run: |
+          for url in https://android.googlesource.com/kernel/common https://github.com/aosp-mirror/kernel_common.git; do
+            for i in 1 2 3; do
+              rm -rf "$RUNNER_TEMP/ksrc419"
+              if git clone --depth 1 -b deprecated/android-4.19-gki-dev "$url" "$RUNNER_TEMP/ksrc419"; then
+                break 2
+              fi
+              sleep 10
+            done
+          done
+          test -f "$RUNNER_TEMP/ksrc419/Makefile"
+          echo "KSRC=$RUNNER_TEMP/ksrc419" >> $GITHUB_ENV
+          echo "KOUT=$RUNNER_TEMP/kout419" >> $GITHUB_ENV
+
+      - name: Prepare Linux 4.19 kernel tree
+        run: |
+          SRC="$KSRC"
+          OUT="$KOUT"
+          rm -rf "$OUT"
+          mkdir -p "$OUT"
+          # genheaders needs kernel classmap but host capability headers are newer
+          sed -i '/^#if CAP_LAST_CAP/,/^#endif/d' "$SRC/security/selinux/include/classmap.h"
+          # gcc >= 13 reserves 'constexpr'; old host unifdef uses it as an identifier
+          sed -i 's/\bconstexpr\b/const_expr/g' "$SRC/scripts/unifdef.c" 2>/dev/null || true
+          # 4.19 host dtc: allow the duplicate yylloc symbol with modern GCC
+          printf '\nHOSTCFLAGS_dtc-lexer.o := -fcommon\nHOSTCFLAGS_dtc-parser.o := -fcommon\n' >> "$SRC/scripts/dtc/Makefile"
+
+          MAKE_TC="ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- HOSTCC=gcc HOSTCFLAGS=-fcommon"
+          make -C "$SRC" O="$OUT" $MAKE_TC gki_defconfig
+          printf '%s\n' 'CONFIG_SECURITY=y' 'CONFIG_SECURITY_SELINUX=y' \
+            'CONFIG_SECURITY_SELINUX_SIDTAB_HASH_BITS=8' 'CONFIG_SECCOMP=y' \
+            'CONFIG_SECCOMP_FILTER=y' '# CONFIG_WERROR is not set' >> "$OUT/.config"
+          make -C "$SRC" O="$OUT" $MAKE_TC olddefconfig >/dev/null
+          # Empty Module.symvers => empty __versions, ksuinit binds symbols via kallsyms
+          : > "$OUT/Module.symvers"
+          make -C "$SRC" O="$OUT" $MAKE_TC -j"$(nproc)" prepare modules_prepare
+
+          mkdir -p "$OUT/security/selinux"
+          gcc -I"$SRC/security/selinux/include" -o "$RUNNER_TEMP/genheaders" "$SRC/scripts/selinux/genheaders/genheaders.c"
+          "$RUNNER_TEMP/genheaders" "$OUT/security/selinux/flask.h" "$OUT/security/selinux/av_permissions.h"
+
+      - name: Build android10-4.19 kernelsu.ko
+        env:
+          PACKAGE_NAME: ${{ inputs.package_name }}
+          EXPECTED_SIZE: ${{ inputs.expected_size }}
+          EXPECTED_HASH: ${{ inputs.expected_hash }}
+        run: |
+          EXTRA_ARGS=""
+          if [ -n "$PACKAGE_NAME" ]; then
+            EXTRA_ARGS="$EXTRA_ARGS KSU_PACKAGE_NAME=$PACKAGE_NAME"
+          fi
+          if [ -n "$EXPECTED_SIZE" ]; then
+            EXTRA_ARGS="$EXTRA_ARGS KSU_EXPECTED_SIZE=$EXPECTED_SIZE"
+          fi
+          if [ -n "$EXPECTED_HASH" ]; then
+            EXTRA_ARGS="$EXTRA_ARGS KSU_EXPECTED_HASH=$EXPECTED_HASH"
+          fi
+          # KSU_419 is auto-detected from the kernel VERSION/PATCHLEVEL in kernel/Kbuild
+          make -C "$KOUT" M="$GITHUB_WORKSPACE/kernel" \
+            ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- HOSTCC=gcc HOSTCFLAGS=-fcommon \
+            CONFIG_KSU=m KBUILD_MODPOST_WARN=1 $EXTRA_ARGS modules -j"$(nproc)"
+
+          mkdir -p "$GITHUB_WORKSPACE/out/aarch64"
+          cp "$GITHUB_WORKSPACE/kernel/kernelsu.ko" "$GITHUB_WORKSPACE/out/aarch64/android10-4.19_kernelsu.ko"
+          llvm-strip -d "$GITHUB_WORKSPACE/out/aarch64/android10-4.19_kernelsu.ko"
+          ls -la "$GITHUB_WORKSPACE/out/aarch64/android10-4.19_kernelsu.ko"
+
+      - name: Upload kernelsu.ko artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: aarch64-android10-4.19-lkm
+          path: out/aarch64/android10-4.19_kernelsu.ko

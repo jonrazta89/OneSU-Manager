@@ -13,6 +13,13 @@
 syscall_fn_t *ksu_syscall_table = NULL;
 int ksu_dispatcher_nr = -1;
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)
+/* Linux 4.19: ksu_syscall_table always points to the shadow table (original entries),
+ * while patches are applied to the real syscall table. */
+static syscall_fn_t ksu_syscall_shadow[__NR_syscalls];
+static syscall_fn_t *ksu_real_syscall_table;
+#endif
+
 // Hook registration table — read with READ_ONCE from tracepoint/dispatcher
 // context, written with WRITE_ONCE from init/exit context.
 static ksu_syscall_hook_fn syscall_hooks[__NR_syscalls];
@@ -30,15 +37,21 @@ static int hooked_count = 0;
 
 static int patch_syscall_table(int nr, syscall_fn_t fn)
 {
-    if (ksu_syscall_table == NULL)
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)
+    syscall_fn_t *tbl = ksu_real_syscall_table ? ksu_real_syscall_table : ksu_syscall_table;
+#else
+    syscall_fn_t *tbl = ksu_syscall_table;
+#endif
+
+    if (tbl == NULL)
         return -ENOENT;
     if (nr < 0 || nr >= __NR_syscalls)
         return -EINVAL;
 
-    pr_info("patch syscall %d, 0x%lx -> 0x%lx\n", nr, (unsigned long)READ_ONCE(ksu_syscall_table[nr]),
+    pr_info("patch syscall %d, 0x%lx -> 0x%lx\n", nr, (unsigned long)READ_ONCE(tbl[nr]),
             (unsigned long)fn);
 
-    if (ksu_patch_text(&ksu_syscall_table[nr], &fn, sizeof(fn), KSU_PATCH_TEXT_FLUSH_DCACHE)) {
+    if (ksu_patch_text(&tbl[nr], &fn, sizeof(fn), KSU_PATCH_TEXT_FLUSH_DCACHE)) {
         pr_err("patch syscall %d failed\n", nr);
         return -EIO;
     }
@@ -209,6 +222,13 @@ void __init ksu_syscall_hook_init(void)
     if (!ksu_syscall_table)
         return;
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)
+    ksu_real_syscall_table = ksu_syscall_table;
+    memcpy(ksu_syscall_shadow, ksu_syscall_table, sizeof(ksu_syscall_shadow));
+    ksu_syscall_table = ksu_syscall_shadow;
+    pr_info("4.19: shadow syscall table activated\n");
+#endif
+
     // Find one ni_syscall slot for the dispatcher
     if (ksu_find_ni_syscall_slots(&ni_slot, 1) < 1) {
         pr_err("failed to find ni_syscall slot for dispatcher\n");
@@ -220,9 +240,33 @@ void __init ksu_syscall_hook_init(void)
     pr_info("dispatcher installed at slot %d\n", ksu_dispatcher_nr);
 }
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)
+void ksu_syscall_hook_install_direct(int nr, syscall_fn_t fn)
+{
+    ksu_syscall_table_hook(nr, fn, NULL);
+}
+
+void ksu_syscall_shadow_activate(void)
+{
+    pr_info("4.19: direct syscall hooks active\n");
+}
+
+void ksu_syscall_shadow_restore(void)
+{
+    if (ksu_real_syscall_table) {
+        ksu_syscall_table = ksu_real_syscall_table;
+        ksu_real_syscall_table = NULL;
+    }
+}
+#endif
+
 void __exit ksu_syscall_hook_exit(void)
 {
     int i;
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0)
+    ksu_syscall_shadow_restore();
+#endif
 
     if (!ksu_syscall_table)
         goto clear_state;

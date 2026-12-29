@@ -105,8 +105,19 @@ mod android {
         bail!("Parse KMI from modules failed")
     }
 
+    fn parse_kmi_from_kernel_version() -> Result<String> {
+        let (major, minor, _) = get_kernel_version()?;
+        match (major, minor) {
+            // Android 10 GKI generation (Linux 4.19) has no "androidN" suffix in uname/vermagic.
+            (4, 19) => Ok("android10-4.19".to_string()),
+            _ => bail!("No known KMI for kernel {major}.{minor}"),
+        }
+    }
+
     pub fn get_current_kmi() -> Result<String> {
-        parse_kmi_from_uname().or_else(|_| parse_kmi_from_modules())
+        parse_kmi_from_uname()
+            .or_else(|_| parse_kmi_from_modules())
+            .or_else(|_| parse_kmi_from_kernel_version())
     }
 
     fn calculate_sha1(file_path: impl AsRef<Path>) -> Result<String> {

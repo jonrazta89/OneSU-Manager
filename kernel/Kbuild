@@ -1,3 +1,8 @@
+# Linux 4.19 needs the compatibility layer (the DDK images only cover 5.10+).
+ifeq ($(VERSION).$(PATCHLEVEL),4.19)
+KSU_419 := 1
+endif
+
 kernelsu-objs := core/init.o
 kernelsu-objs += compat/jailbreak.o compat/kdp.o compat/defex.o compat/rkp.o
 
@@ -43,10 +48,16 @@ kernelsu-objs += runtime/boot_event.o
 kernelsu-objs += runtime/ksud_integration.o
 
 kernelsu-objs += infra/btf_parser.o
+ifeq ($(KSU_419),1)
+kernelsu-objs += selinux/compat419.o
+kernelsu-objs += feature/selinux_hide_compat419.o
+else
 kernelsu-objs += selinux/inode.o
 kernelsu-objs += selinux/selinux.o
 kernelsu-objs += selinux/rules.o
 kernelsu-objs += selinux/sepolicy.o
+kernelsu-objs += feature/selinux_hide.o
+endif
 
 kernelsu-objs += sulog/event.o
 kernelsu-objs += sulog/fd.o
@@ -56,8 +67,6 @@ kernelsu-objs += supercall/perm.o
 kernelsu-objs += supercall/supercall.o
 
 kernelsu-objs += feature/adb_root.o
-
-kernelsu-objs += feature/selinux_hide.o
 kernelsu-objs += feature/shell_su_adb_only.o
 
 ifdef KBUILD_EXTMOD
@@ -93,6 +102,13 @@ endif
 endif
 
 ccflags-y += -I$(KSU_KERNEL_DIR) -I$(KSU_KERNEL_DIR)/include
+
+ifeq ($(KSU_419),1)
+ccflags-y += -DCONFIG_KSU_419=1 -I$(KSU_KERNEL_DIR)/compat -include $(KSU_KERNEL_DIR)/compat/linux419.h
+# GCC ignores __attribute__((naked)) on arm64 with a warning; the generated code is still
+# the intended assembly, so silence the two GCC-only warnings.
+ccflags-y += -Wno-attributes -Wno-return-type
+endif
 
 # preinit runner: a static nolibc binary embedded into kernelsu, see preinit/.
 # It is built against the installed UAPI headers of the target kernel

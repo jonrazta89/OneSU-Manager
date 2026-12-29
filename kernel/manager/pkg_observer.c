@@ -73,10 +73,32 @@ static void ksu_free_mark(struct fsnotify_mark *mark)
     kfree(mark);
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 9, 0)
 static const struct fsnotify_ops ksu_ops = {
     .handle_inode_event = ksu_handle_inode_event,
     .free_mark = ksu_free_mark,
 };
+#else /* Linux 4.19: fsnotify_ops only has handle_event(group, inode, mask, data, data_type, file_name, cookie, iter) */
+static int ksu_handle_event(struct fsnotify_group *group, struct inode *inode, u32 mask, const void *data,
+                            int data_type, const unsigned char *file_name, u32 cookie, struct fsnotify_iter_info *iter)
+{
+    (void)group; (void)inode; (void)data; (void)data_type; (void)cookie; (void)iter;
+    if (!file_name)
+        return 0;
+    if (mask & FS_ISDIR)
+        return 0;
+    if (!strcmp((const char *)file_name, "packages.list")) {
+        pr_info("packages.list detected (4.19): %d\n", mask);
+        ksu_defer_track_throne();
+    }
+    return 0;
+}
+
+static const struct fsnotify_ops ksu_ops = {
+    .handle_event = ksu_handle_event,
+    .free_mark = ksu_free_mark,
+};
+#endif
 
 static int add_mark_on_inode(struct inode *inode, u32 mask, struct fsnotify_mark **out)
 {

@@ -21,6 +21,20 @@
 
 #include "infra/file_wrapper.h"
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 4, 0)
+/* Linux 4.19 file_operations has no iopoll/remap_file_range/lease handling:
+ * provide the wrapper entry points as stubs. */
+#include <linux/errno.h>
+int ksu_install_file_wrapper(int fd)
+{
+    (void)fd;
+    return -EOPNOTSUPP;
+}
+void ksu_file_wrapper_init(void)
+{
+}
+#else
+
 struct ksu_file_wrapper {
     struct file *orig;
     struct file_operations ops;
@@ -598,3 +612,4 @@ void __init ksu_file_wrapper_init(void)
     fput(dummy);
 #endif
 }
+#endif /* LINUX_VERSION_CODE < 5.4 */
