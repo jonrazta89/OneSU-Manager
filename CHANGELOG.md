@@ -3,7 +3,7 @@
 ## v2.1 — 32793-7 — 2026-12-29
 
 ### Version
-- Bumped to **32793-7** everywhere: Manager `versionCode=32793` / `versionName=32793-7`, ksud `32793-7 (uapi: 7)`, kernel `KSU_VERSION=32793` (UAPI 7). Home shows kernel `32793-7` and `1SU-Manager 32793-7`; UAPI stays `-7`.
+- Internal version stays **32792-7** (Manager `versionCode=32792` / `versionName=32792-7`, ksud `32792-7 (uapi: 7)`, kernel `KSU_VERSION=32792`, UAPI 7). This release is tagged **v2.1** and contains the soft reboot and 4.19 changes below.
 - LKM builds expect the OneSU release cert (`onesu-release.jks`, SHA-256 `bc0cca2c…`, size `0x358`) and package `one.su.kernelsu`; Manager APK is signed with the same key (v2 scheme).
 
 ### Soft reboot fixes (`ksud soft-reboot`)
