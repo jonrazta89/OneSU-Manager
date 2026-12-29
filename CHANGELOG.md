@@ -1,5 +1,32 @@
 # Changelog
 
+## v2.1 — 32793-7 — 2026-12-29
+
+### Version
+- Bumped to **32793-7** everywhere: Manager `versionCode=32793` / `versionName=32793-7`, ksud `32793-7 (uapi: 7)`, kernel `KSU_VERSION=32793` (UAPI 7). Home shows kernel `32793-7` and `1SU-Manager 32793-7`; UAPI stays `-7`.
+- LKM builds expect the OneSU release cert (`onesu-release.jks`, SHA-256 `bc0cca2c…`, size `0x358`) and package `one.su.kernelsu`; Manager APK is signed with the same key (v2 scheme).
+
+### Soft reboot fixes (`ksud soft-reboot`)
+- Fixed phones where soft reboot froze and fell back to a full reboot:
+  - Reset all boot-loop / RescueParty / CrashRecovery state before touching `sys.boot_completed`, including Samsung's persistent `persist.sys.rescue_level`, legacy `sys.rescue_*`, HyperOS `sys.rescuepartyplus.temp_mitigation_count` and `/metadata/watchdog/mitigation_count.txt`.
+  - Crash-recovery properties are set via direct mmap with a property_service fallback and verified.
+  - `post-fs-data` errors or panics are caught and no longer skip `start`; Android services are always started after being stopped.
+  - `/system/bin/stop` and `/system/bin/start` are invoked by absolute path with an explicit `PATH`, falling back to init's `ctl.stop` / `ctl.start` properties.
+  - If `waitsys` is unavailable or times out, wait on `init.svc.*` until services stop before `post-fs-data`.
+  - 60 s watchdog starts services if `post-fs-data` hangs; `start` is retried if zygote is not running afterwards.
+  - `wait_for_boot_completed` has a 180 s timeout instead of waiting forever.
+  - Soft reboot progress is logged to `/data/adb/ksu/log/soft-reboot.log`.
+
+### Linux 4.19 support (`android10-4.19` KMI)
+- Added `android10-4.19_kernelsu.ko`, built from AOSP `deprecated/android-4.19-gki-dev` (4.19.65) and embedded in the Manager APK alongside the GKI 5.10+ modules.
+  - Compile compat: `kernel/compat/linux419.h`, `kernel/compat/linux/{minmax,pgtable}.h`, `kernel/compat/uapi/linux/mount.h`.
+  - 4.19 SELinux compat (`kernel/selinux/compat419.c`, `kernel/feature/selinux_hide_compat419.c`): runtime sepolicy patching and SELinux hide are disabled on 4.19; expects SELinux permissive (jailbreak).
+  - 4.19 direct syscall-table hooks and version guards for seccomp cache, kernel umount, file wrapper, su mount ns, package observer and app profile.
+  - `kernel/Kbuild` auto-detects 4.19 (`KSU_419=1`); `get_current_kmi()` maps Linux 4.19 to `android10-4.19` for late-load.
+  - New `.github/workflows/lkm-4x.yml` and `.github/workflows/build-lkm-4x.yml`, wired into `build-lkm.yml` so the 4.19 module is built and packaged with every LKM build.
+  - Caveat: best-effort generic 4.19 GKI build; requires a kernel that accepts unsigned modules and exposes kallsyms, and SELinux permissive for the jailbreak.
+  - Adaptation approach based on the Linux 4.19 KernelSU LKM port in `Github-Oriented-Programmer/GhostLock-CVE-2026-43499-ZTE_A2322_4.19`.
+
 ## 2026-12-29
 
 ### ksud / soft reboot

@@ -10,8 +10,8 @@ const BOOTSTRAP_OBJECT: &str = "lkm_image_bootstrap.o";
 const PREPARED_BOOTSTRAP_OBJECT: &str = ".lkm_image_bootstrap.o";
 
 fn get_git_version() -> Result<(u32, String), std::io::Error> {
-    // Pinned release version (must match manager 32792-7 and kernel KSU_VERSION).
-    return Ok((32792, "32792-7".to_string()));
+    // Pinned release version (must match manager 32793-7 and kernel KSU_VERSION).
+    return Ok((32793, "32793-7".to_string()));
     #[allow(unreachable_code)]
     let output = Command::new("git")
         .args(["rev-list", "--count", "HEAD"])
