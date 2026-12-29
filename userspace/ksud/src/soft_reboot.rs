@@ -44,6 +44,9 @@ const SERVICE_STOP_TIMEOUT: Duration = Duration::from_secs(10);
 /// If post-fs-data is still not done after this, start the Android services anyway
 /// so the device never stays frozen with SurfaceFlinger/zygote stopped.
 const POST_FS_DATA_WATCHDOG: Duration = Duration::from_secs(60);
+/// Upper bound for flushing filesystems. `sync()` can block on a stuck filesystem
+/// (e.g. a FUSE mount) and must never wedge the soft reboot.
+const SYNC_TIMEOUT: Duration = Duration::from_secs(5);
 /// Services stopped/started by AOSP's /system/bin/stop and start.
 const DEFAULT_SERVICES: [&str; 4] = ["netd", "surfaceflinger", "audioserver", "zygote"];
 
@@ -246,7 +249,7 @@ fn reset_crash_recovery_state() -> Result<()> {
     sys_prop::init().context("Failed to initialize system property API")?;
     let rp = resetprop();
     let rp_persistent = resetprop_persistent();
-    info!("reset crash recovery state");
+    step("reset crash recovery state");
     for prop in CRASH_RECOVERY_PROPS {
         let target = if prop.starts_with("persist.") {
             &rp_persistent
@@ -271,7 +274,7 @@ fn reset_boot_completed() -> Result<()> {
     reset_crash_recovery_state()?;
     let rp = resetprop();
     // Set prop value to 0 in advance to ensure resetprop -w works
-    info!("reset boot complete prop to 0");
+    step("reset boot complete prop to 0");
     if !set_prop_verified(&rp, "sys.boot_completed", "0") {
         bail!("Failed to set sys.boot_completed to 0");
     }
@@ -460,6 +463,35 @@ fn spawn_start_watchdog(done: Arc<AtomicBool>) {
         });
 }
 
+/// Flush filesystems with a timeout; never block the soft reboot on a stuck mount.
+fn sync_filesystems() {
+    step("sync");
+    let (tx, rx) = std::sync::mpsc::channel();
+    let spawn_result = thread::Builder::new()
+        .name("soft-reboot-sync".to_string())
+        .spawn(move || {
+            rustix::fs::sync();
+            let _ = tx.send(());
+        });
+    if let Err(e) = spawn_result {
+        warn!("failed to spawn sync thread: {e}");
+        append_soft_reboot_log(&format!("failed to spawn sync thread: {e}"));
+        return;
+    }
+    if rx.recv_timeout(SYNC_TIMEOUT).is_ok() {
+        step("sync done");
+    } else {
+        warn!(
+            "sync did not finish in {}s, continuing",
+            SYNC_TIMEOUT.as_secs()
+        );
+        append_soft_reboot_log(&format!(
+            "sync did not finish in {}s, continuing",
+            SYNC_TIMEOUT.as_secs()
+        ));
+    }
+}
+
 pub fn soft_reboot() -> Result<()> {
     // check it avoid user click "soft_reboot" in manager when version mismatch
     if let Err(e) = ksucalls::ensure_uapi_version_matched() {
@@ -491,13 +523,14 @@ pub fn soft_reboot() -> Result<()> {
         append_soft_reboot_log(&format!("reset boot completed failed: {e:#}"));
     }
 
-    step("sync");
-    rustix::fs::sync();
+    sync_filesystems();
 
+    step("emulated-soft-reboot stage");
     run_stage(
         "emulated-soft-reboot",
         ScriptWait::Until(Instant::now() + defs::EMULATED_SOFT_REBOOT_TIMEOUT),
     );
+    step("emulated-soft-reboot stage done");
 
     let mut waitsys = match Waitsys::spawn() {
         Ok(waitsys) => Some(waitsys),

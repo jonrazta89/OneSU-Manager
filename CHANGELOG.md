@@ -27,6 +27,15 @@
   - Caveat: best-effort generic 4.19 GKI build; requires a kernel that accepts unsigned modules and exposes kallsyms, and SELinux permissive for the jailbreak.
   - Adaptation approach based on the Linux 4.19 KernelSU LKM port in `Github-Oriented-Programmer/GhostLock-CVE-2026-43499-ZTE_A2322_4.19`.
 
+## 2026-12-29 (fixes from SM-S948B bug report)
+
+### Manager
+- Fixed a startup/foreground crash (`java.lang.IllegalArgumentException: Only VectorDrawables and rasterized asset types are supported ex. PNG, JPG, WEBP`) when opening the About screen or the module shortcut icon sheet. Both called `painterResource(R.drawable.ic_launcher_foreground)`, which after the icon update was an `<inset>` XML wrapper around a PNG. They now load the raster `R.drawable.ic_launcher_fg`, and the unused inset XML drawables were removed.
+
+### ksud / soft reboot
+- Bounded the `sync()` call added to soft reboot to 5 seconds (runs on a background thread) so a stuck filesystem/FUSE mount cannot wedge the soft reboot before `stop`; the log records `sync` and either `sync done` or a timeout warning.
+- The soft-reboot log (`/data/adb/ksu/log/soft-reboot.log`) now records every step, including `reset crash recovery state`, `reset boot complete prop to 0`, `emulated-soft-reboot stage`, `stop`, `post-fs-data`, `start`, `services` and `boot-completed`.
+
 ## 2026-12-29
 
 ### ksud / soft reboot
