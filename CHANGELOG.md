@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-29
+
+### ksud / soft reboot
+- Hardened emulated soft reboot (`ksud soft-reboot`) for devices where it froze and fell back to a full reboot:
+  - Reset boot-loop / RescueParty state before touching `sys.boot_completed`, including Samsung's persistent `persist.sys.rescue_level` and `/metadata/watchdog/mitigation_count.txt`.
+  - Set crash-recovery properties directly with a property_service fallback and verify each value.
+  - Always start Android services after stopping them: `post-fs-data` errors or panics are caught and no longer skip `start`.
+  - Run `/system/bin/stop` and `/system/bin/start` by absolute path with an explicit `PATH`, falling back to init's `ctl.stop` / `ctl.start` properties.
+  - If `waitsys` is unavailable or times out, wait for `init.svc.*` to report stopped before running `post-fs-data`.
+  - Watchdog starts services if `post-fs-data` takes longer than 60 s, and retries `start` if zygote is not running afterwards.
+  - `wait_for_boot_completed` now has a 180 s timeout instead of waiting forever.
+  - Soft reboot progress is logged to `/data/adb/ksu/log/soft-reboot.log` for diagnostics.
+
 ## v2.0 — 2026-12-28
 
 - Updated 1SU app based on latest KSU sources and diabl0w's repo.

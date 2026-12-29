@@ -1,9 +1,16 @@
 use std::{
-    fs::File,
+    ffi::CString,
+    fs::{File, OpenOptions},
     io::Write,
     os::fd::{AsRawFd, OwnedFd},
+    panic::AssertUnwindSafe,
     process::{Child, Command},
-    time::{Duration, Instant},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use anyhow::{Context, Result, bail, ensure};
@@ -27,6 +34,18 @@ use crate::{
 };
 
 const WAITSYS_FD_ENV: &str = "KSU_WAITSYS_FD";
+const SOFT_REBOOT_LOG: &str = "/data/adb/ksu/log/soft-reboot.log";
+const DEFAULT_PATH: &str = "/system/bin:/system/xbin:/vendor/bin:/odm/bin:/product/bin:/apex/com.android.runtime/bin:/data/adb/ksu/bin";
+
+/// Upper bound for waiting on `sys.boot_completed` after services were started.
+const BOOT_COMPLETED_TIMEOUT: Duration = Duration::from_secs(180);
+/// Upper bound for waiting on init services to report stopped after `stop`.
+const SERVICE_STOP_TIMEOUT: Duration = Duration::from_secs(10);
+/// If post-fs-data is still not done after this, start the Android services anyway
+/// so the device never stays frozen with SurfaceFlinger/zygote stopped.
+const POST_FS_DATA_WATCHDOG: Duration = Duration::from_secs(60);
+/// Services stopped/started by AOSP's /system/bin/stop and start.
+const DEFAULT_SERVICES: [&str; 4] = ["netd", "surfaceflinger", "audioserver", "zygote"];
 
 struct Waitsys {
     child: Child,
@@ -118,6 +137,35 @@ fn terminate_waitsys(waitsys: &mut Option<Waitsys>) {
     }
 }
 
+fn append_soft_reboot_log(message: &str) {
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    if let Some(parent) = std::path::Path::new(SOFT_REBOOT_LOG).parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(mut file) = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(SOFT_REBOOT_LOG)
+    {
+        let _ = writeln!(file, "[{timestamp}] {message}");
+    }
+}
+
+fn step(message: &str) {
+    info!("{message}");
+    append_soft_reboot_log(message);
+}
+
+fn install_panic_logger() {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        append_soft_reboot_log(&format!("panic: {info}"));
+        default_hook(info);
+    }));
+}
+
 const fn resetprop() -> ResetProp {
     ResetProp {
         skip_svc: true,
@@ -129,38 +177,84 @@ const fn resetprop() -> ResetProp {
     }
 }
 
-fn reset_boot_completed() -> Result<()> {
+const fn resetprop_persistent() -> ResetProp {
+    ResetProp {
+        skip_svc: true,
+        persistent: true,
+        persist_only: false,
+        verbose: false,
+        show_context: false,
+        rebuild: false,
+    }
+}
+
+const fn resetprop_service() -> ResetProp {
+    ResetProp {
+        skip_svc: false,
+        persistent: false,
+        persist_only: false,
+        verbose: false,
+        show_context: false,
+        rebuild: false,
+    }
+}
+
+/// Set a property directly (mmap), falling back to property_service, and verify the value.
+fn set_prop_verified(rp: &ResetProp, name: &str, value: &str) -> bool {
+    match rp.set(name, value) {
+        Ok(_) if sys_prop::get(name).as_deref() == Some(value) => return true,
+        Ok(_) => warn!("{name} is not {value} after direct write"),
+        Err(e) => warn!("failed to set {name}={value} directly: {e}"),
+    }
+    match resetprop_service().set(name, value) {
+        Ok(_) if sys_prop::get(name).as_deref() == Some(value) => true,
+        Ok(_) => {
+            warn!("{name} is not {value} after property_service write");
+            false
+        }
+        Err(e) => {
+            warn!("failed to set {name}={value} via property_service: {e}");
+            false
+        }
+    }
+}
+
+/// AOSP CrashRecovery (PackageWatchdog/RescueParty), legacy sys.rescue_* props, HyperOS
+/// RescuePartyPlus and Samsung's persistent rescue level. Leaving any of these elevated makes
+/// the restarted system_server count the emulated boot as a boot-loop and issue a full reboot.
+const CRASH_RECOVERY_PROPS: [&str; 17] = [
+    "crashrecovery.rescue_boot_count",
+    "crashrecovery.rescue_boot_start",
+    "crashrecovery.boot_mitigation_count",
+    "crashrecovery.boot_mitigation_start",
+    "crashrecovery.attempting_reboot",
+    "crashrecovery.attempting_factory_reset",
+    "crashrecovery.max_rescue_level_attempted",
+    "sys.rescue_boot_count",
+    "sys.rescue_boot_start",
+    "sys.boot_mitigation_start",
+    "sys.boot_mitigation_count",
+    "sys.attempting_reboot",
+    "sys.attempting_factory_reset",
+    "sys.max_rescue_level_attempted",
+    "sys.rescue_level",
+    "persist.sys.rescue_level",
+    "sys.rescuepartyplus.temp_mitigation_count",
+];
+
+fn reset_crash_recovery_state() -> Result<()> {
     sys_prop::init().context("Failed to initialize system property API")?;
     let rp = resetprop();
-    // Set prop value to 0 in advance to ensure resetprop -w works
-    info!("reset boot complete prop to 0");
-    rp.set("sys.boot_completed", "0")
-        .context("Failed to set sys.boot_completed to 0")?;
-    // Avoid running into rescue party / OEM boot-monitors on an emulated userspace
-    // restart. Reset both the AOSP CrashRecovery counters and legacy sys.rescue_*
-    // properties; a 1 -> 0 transition of sys.boot_completed on a live system would
-    // otherwise be counted as a failed boot and trigger a full WARM_REBOOT.
+    let rp_persistent = resetprop_persistent();
     info!("reset crash recovery state");
-    for prop in [
-        "crashrecovery.rescue_boot_count",
-        "crashrecovery.rescue_boot_start",
-        "crashrecovery.boot_mitigation_count",
-        "crashrecovery.boot_mitigation_start",
-        "crashrecovery.attempting_reboot",
-        "crashrecovery.attempting_factory_reset",
-        "crashrecovery.max_rescue_level_attempted",
-        "sys.rescue_boot_count",
-        "sys.rescue_boot_start",
-        "sys.boot_mitigation_start",
-        "sys.boot_mitigation_count",
-        "sys.attempting_reboot",
-        "sys.attempting_factory_reset",
-        "sys.max_rescue_level_attempted",
-        "sys.rescue_level",
-        "sys.rescuepartyplus.temp_mitigation_count",
-    ] {
-        if let Err(e) = rp.set(prop, "0") {
-            warn!("failed to reset {prop}: {e}");
+    for prop in CRASH_RECOVERY_PROPS {
+        let target = if prop.starts_with("persist.") {
+            &rp_persistent
+        } else {
+            &rp
+        };
+        if !set_prop_verified(target, prop, "0") {
+            warn!("failed to reset {prop}");
         }
     }
     // PackageWatchdog reloads the mitigation count from this file on every boot event.
@@ -170,13 +264,200 @@ fn reset_boot_completed() -> Result<()> {
     Ok(())
 }
 
+fn reset_boot_completed() -> Result<()> {
+    sys_prop::init().context("Failed to initialize system property API")?;
+    // Reset crash-recovery state first, so a boot-failure monitor never observes
+    // sys.boot_completed=0 together with elevated counters.
+    reset_crash_recovery_state()?;
+    let rp = resetprop();
+    // Set prop value to 0 in advance to ensure resetprop -w works
+    info!("reset boot complete prop to 0");
+    if !set_prop_verified(&rp, "sys.boot_completed", "0") {
+        bail!("Failed to set sys.boot_completed to 0");
+    }
+    Ok(())
+}
+
+fn restore_boot_completed() {
+    let rp = resetprop();
+    if !set_prop_verified(&rp, "sys.boot_completed", "1") {
+        warn!("failed to restore sys.boot_completed to 1");
+    }
+}
+
 fn wait_for_boot_completed() -> Result<()> {
     sys_prop::init().context("Failed to initialize system property API")?;
     let rp = resetprop();
     info!("waiting for boot complete");
-    rp.wait("sys.boot_completed", Some("0"), None)
+    let completed = rp
+        .wait(
+            "sys.boot_completed",
+            Some("0"),
+            Some(BOOT_COMPLETED_TIMEOUT),
+        )
         .context("wait for sys.boot_completed failed")?;
+    if !completed {
+        bail!(
+            "timed out waiting for sys.boot_completed after {}s",
+            BOOT_COMPLETED_TIMEOUT.as_secs()
+        );
+    }
     Ok(())
+}
+
+/// Stop or start the default Android userspace services.
+///
+/// Prefers AOSP's `/system/bin/{stop,start}` with an explicit PATH, then falls back to the
+/// init control properties the binaries set themselves (`ctl.stop` / `ctl.start`), so it does
+/// not depend on PATH or on the binary being present.
+fn control_services(start: bool) -> bool {
+    let name = if start { "start" } else { "stop" };
+    let absolute = format!("/system/bin/{name}");
+    let mut failures = Vec::new();
+    for command in [absolute.as_str(), name] {
+        match Command::new(command).env("PATH", DEFAULT_PATH).status() {
+            Ok(status) if status.success() => {
+                info!("{command} succeeded");
+                return true;
+            }
+            Ok(status) => {
+                warn!("{command} exited with status: {status}");
+                failures.push(format!("{command}: {status}"));
+            }
+            Err(e) => {
+                warn!("failed to run {command}: {e}");
+                failures.push(format!("{command}: {e}"));
+            }
+        }
+    }
+    warn!("falling back to init control properties for {name}");
+
+    let mut services: Vec<&str> = DEFAULT_SERVICES.to_vec();
+    if !matches!(
+        utils::getprop("ro.zygote").as_deref(),
+        Some("zygote32" | "zygote64")
+    ) {
+        services.push("zygote_secondary");
+    }
+    if !start {
+        services.reverse();
+    }
+    let prop = if start {
+        c"ctl.start".to_owned()
+    } else {
+        c"ctl.stop".to_owned()
+    };
+    let mut ok = true;
+    for service in services {
+        let value = CString::new(service).expect("static service name");
+        // SAFETY: both pointers are valid NUL-terminated strings
+        let ret = unsafe { libc::__system_property_set(prop.as_ptr(), value.as_ptr()) };
+        if ret != 0 {
+            if service == "zygote_secondary" {
+                info!("ctl for optional service {service} failed: {ret}");
+            } else {
+                warn!("failed to set ctl for {service}: {ret}");
+                ok = false;
+            }
+        }
+    }
+    if !ok {
+        error!("all methods to run {name} failed: {}", failures.join("; "));
+    }
+    ok
+}
+
+/// Wait until init reports the default services as stopped.
+fn wait_for_services_stopped(timeout: Duration) -> bool {
+    let _ = sys_prop::init();
+    let services = [
+        "zygote",
+        "zygote_secondary",
+        "surfaceflinger",
+        "audioserver",
+        "netd",
+    ];
+    let deadline = Instant::now() + timeout;
+    loop {
+        let mut running = Vec::new();
+        for service in services {
+            let prop = format!("init.svc.{service}");
+            if matches!(
+                sys_prop::get(&prop).as_deref(),
+                Some("running" | "restarting" | "starting" | "stopping")
+            ) {
+                running.push(service);
+            }
+        }
+        if running.is_empty() {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            warn!(
+                "services still running after {}s: {}",
+                timeout.as_secs(),
+                running.join(", ")
+            );
+            return false;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Verify that zygote actually came back after `start`; re-issue `start` a few times if not.
+fn ensure_zygote_started() {
+    let _ = sys_prop::init();
+    for attempt in 1..=3 {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            match sys_prop::get("init.svc.zygote").as_deref() {
+                Some("running" | "restarting" | "starting") | None => return,
+                _ => {}
+            }
+            if Instant::now() >= deadline {
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        warn!("zygote is not running after start (attempt {attempt})");
+        append_soft_reboot_log(&format!(
+            "zygote is not running after start (attempt {attempt})"
+        ));
+        if attempt < 3 && !control_services(true) {
+            error!("failed to start services");
+        }
+    }
+    warn!("zygote did not come back after 3 start attempts");
+}
+
+/// Start services in a background thread if post-fs-data takes longer than
+/// POST_FS_DATA_WATCHDOG seconds, so a stuck script cannot leave the device frozen.
+fn spawn_start_watchdog(done: Arc<AtomicBool>) {
+    let _ = thread::Builder::new()
+        .name("soft-reboot-watchdog".to_string())
+        .spawn(move || {
+            let deadline = Instant::now() + POST_FS_DATA_WATCHDOG;
+            while Instant::now() < deadline {
+                if done.load(Ordering::SeqCst) {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(200));
+            }
+            if done
+                .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                .is_err()
+            {
+                return;
+            }
+            warn!(
+                "post-fs-data did not finish in {}s, starting services anyway",
+                POST_FS_DATA_WATCHDOG.as_secs()
+            );
+            append_soft_reboot_log("post-fs-data watchdog timeout, starting services");
+            if !control_services(true) {
+                error!("failed to start services from watchdog");
+            }
+        });
 }
 
 pub fn soft_reboot() -> Result<()> {
@@ -187,17 +468,30 @@ pub fn soft_reboot() -> Result<()> {
     }
 
     utils::daemonize_with(true, || -> Result<()> {
-        switch_mnt_ns(1)?;
-        chdir("/")?;
+        let _ = std::fs::write(
+            SOFT_REBOOT_LOG,
+            format!("soft reboot started (pid {})\n", std::process::id()),
+        );
+        install_panic_logger();
+        if let Err(e) = switch_mnt_ns(1) {
+            // The Manager invokes soft reboot through `su -g` (global mount namespace) already;
+            // failing to setns must not abort the reboot.
+            warn!("failed to switch to init mount namespace, continuing: {e:#}");
+            append_soft_reboot_log(&format!("switch_mnt_ns(1) failed: {e:#}"));
+        }
+        if let Err(e) = chdir("/") {
+            warn!("failed to chdir to /: {e}");
+        }
         Ok(())
     })?;
 
-    info!("emulating soft_reboot!");
+    step("emulating soft_reboot!");
     if let Err(e) = reset_boot_completed() {
-        warn!("reset boot completed failed: {e}");
+        warn!("reset boot completed failed: {e:#}");
+        append_soft_reboot_log(&format!("reset boot completed failed: {e:#}"));
     }
 
-    info!("sync");
+    step("sync");
     rustix::fs::sync();
 
     run_stage(
@@ -209,12 +503,14 @@ pub fn soft_reboot() -> Result<()> {
         Ok(waitsys) => Some(waitsys),
         Err(error) => {
             warn!("failed to start waitsys: {error:#}");
+            append_soft_reboot_log(&format!("failed to start waitsys: {error:#}"));
             None
         }
     };
     let wait_after_stop = waitsys.as_ref().is_some_and(|waitsys| {
         if let Err(error) = waitsys.wait_for_signal(1, defs::WAITSYS_READY_TIMEOUT) {
             warn!("waitsys failed to collect services: {error:#}");
+            append_soft_reboot_log(&format!("waitsys failed to collect services: {error:#}"));
             false
         } else {
             true
@@ -224,31 +520,58 @@ pub fn soft_reboot() -> Result<()> {
         terminate_waitsys(&mut waitsys);
     }
 
-    info!("stop");
-    let status = Command::new("stop").status().context("stop failed")?;
-    if !status.success() {
-        warn!("stop exited with status: {status}");
+    step("stop");
+    if !control_services(false) {
+        error!("failed to stop services, aborting soft reboot");
+        restore_boot_completed();
+        bail!("failed to stop services");
     }
 
     if let Some(waitsys) = waitsys.as_ref()
         && let Err(error) = waitsys.wait_for_signal(2, defs::WAITSYS_STOP_TIMEOUT)
     {
         warn!("waitsys failed while waiting for services to stop: {error:#}");
+        append_soft_reboot_log(&format!(
+            "waitsys failed while waiting for services to stop: {error:#}"
+        ));
     }
     terminate_waitsys(&mut waitsys);
+    // Even if waitsys is unavailable/timed out, wait for init to report the services stopped
+    // before running post-fs-data and starting them again.
+    let _ = wait_for_services_stopped(SERVICE_STOP_TIMEOUT);
 
-    info!("post-fs-data");
-    on_post_fs_data()?;
-    info!("start");
-    let status = Command::new("start").status().context("start failed")?;
-    if !status.success() {
-        warn!("start exited with status: {status}");
+    let start_done = Arc::new(AtomicBool::new(false));
+    spawn_start_watchdog(Arc::clone(&start_done));
+
+    step("post-fs-data");
+    let post_fs_data = std::panic::catch_unwind(AssertUnwindSafe(on_post_fs_data));
+    match post_fs_data {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => {
+            error!("post-fs-data failed: {e:#}");
+            append_soft_reboot_log(&format!("post-fs-data failed: {e:#}"));
+        }
+        Err(_) => {
+            error!("post-fs-data panicked");
+            append_soft_reboot_log("post-fs-data panicked");
+        }
     }
-    info!("services");
+
+    start_done.store(true, Ordering::SeqCst);
+    step("start");
+    if !control_services(true) {
+        error!("failed to start services");
+        append_soft_reboot_log("failed to start services");
+    }
+    ensure_zygote_started();
+
+    step("services");
     on_services();
     if let Err(e) = wait_for_boot_completed() {
-        warn!("wait for boot completed failed: {e}");
+        warn!("wait for boot completed failed: {e:#}");
+        append_soft_reboot_log(&format!("wait for boot completed failed: {e:#}"));
     }
+    step("boot-completed");
     on_boot_completed();
 
     unsafe {
