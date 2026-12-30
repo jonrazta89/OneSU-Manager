@@ -459,7 +459,9 @@ pub fn exec_common_scripts_with_fallback(
     fallback_dir: &str,
     wait: ScriptWait,
 ) -> Result<bool> {
-    exec_common_scripts(primary_dir, wait)?;
+    if let Err(e) = exec_common_scripts(primary_dir, wait) {
+        warn!("Failed to exec common {primary_dir} scripts: {e}");
+    }
 
     let primary_path = Path::new(defs::ADB_DIR).join(primary_dir);
     let fallback_path = Path::new(defs::ADB_DIR).join(fallback_dir);
@@ -478,9 +480,10 @@ pub fn exec_common_scripts_with_fallback(
         let Some(file_name) = path.file_name() else {
             continue;
         };
-        if primary_path.join(file_name).exists() {
+        let primary_script = primary_path.join(file_name);
+        if primary_script.exists() && is_executable(&primary_script) {
             info!(
-                "{} has a {primary_dir} replacement; skipping legacy {fallback_dir}/{}",
+                "{} has an executable {primary_dir} replacement; skipping legacy {fallback_dir}/{}",
                 path.display(),
                 file_name.to_string_lossy()
             );
