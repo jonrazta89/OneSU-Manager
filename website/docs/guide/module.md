@@ -580,7 +580,7 @@ Since the system is already fully running, certain boot-time mechanisms are unav
 | Magisk coexistence check | Yes | Skipped |
 | `post-fs-data` event reported to kernel | Yes | Skipped |
 | `boot-completed` event reported to kernel | Yes | Set directly during init |
-| `post-fs-data.sh` / `post-fs-data.d/` scripts | Yes | Replaced by `late-load` stage |
+| `post-fs-data.sh` / `post-fs-data.d/` scripts | Yes | Native `late-load` stage first; OneSU replays missing legacy `post-fs-data` scripts as a fallback |
 | `system.prop` loading | Yes | Yes |
 | OverlayFS mount (metamodule) | Yes | Yes |
 | `post-mount.sh` / `post-mount.d/` scripts | Yes | Yes |
@@ -597,12 +597,13 @@ In late-load mode, the script execution order is:
 ksud late-load:
   1. Load kernelsu.ko (if not already loaded)
   2. Extract binaries, handle module updates, load SELinux rules, init features
-  3. Execute late-load.d/ and module late-load scripts (blocking)
+  3. Execute late-load.d/ and module late-load scripts (blocking); for modules without a late-load script, OneSU replays their post-fs-data.sh and unmatched post-fs-data.d scripts
   4. Load system.prop (resetprop -n)
   5. Execute metamodule mount script (OverlayFS)
   6. Execute post-mount.d/ and module post-mount.sh (blocking)
   7. Execute service.d/ and module service.sh (non-blocking)
   8. Execute boot-completed.d/ and module boot-completed.sh (non-blocking)
+  9. If legacy post-fs-data scripts were replayed, wait briefly for service daemons and restart zygote once so Zygisk modules can inject the new zygote
 ```
 
 ### Late-load specific scripts
@@ -610,6 +611,8 @@ ksud late-load:
 Modules can provide a `late-load.sh` script that runs **only** in late-load mode, as a replacement for `post-fs-data.sh`. This script runs before OverlayFS mounting, similar to `post-fs-data.sh` in the standard flow.
 
 Additionally, general scripts can be placed in `/data/adb/late-load.d/` to run during this stage.
+
+OneSU also provides a compatibility fallback: if a module has no `late-load.sh`, ksud runs its `post-fs-data.sh`; if `/data/adb/post-fs-data.d/` contains a script with no same-named `/data/adb/late-load.d/` replacement, that script runs too. After the service stage, ksud restarts zygote once when this fallback was used, because daemons such as Zygisk Next must be present before zygote starts. Modules that ship a native `late-load.sh` own their activation and are not restarted by this fallback path.
 
 ### Detecting late-load mode in scripts
 

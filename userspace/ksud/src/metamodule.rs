@@ -286,3 +286,30 @@ pub fn exec_stage_script(stage: &str, wait: ScriptWait) -> Result<()> {
     info!("Metamodule {stage}.sh executed successfully");
     Ok(())
 }
+
+/// Execute the metamodule's primary stage script, falling back to a legacy
+/// stage only when the primary script is absent.
+pub fn exec_stage_script_with_fallback(
+    stage: &str,
+    fallback_stage: &str,
+    wait: ScriptWait,
+) -> Result<bool> {
+    let primary = check_metamodule_script(&format!("{stage}.sh"));
+    let script_path = if let Some(path) = primary {
+        path
+    } else if let Some(path) = check_metamodule_script(&format!("{fallback_stage}.sh")) {
+        info!("Metamodule has no {stage}.sh; running legacy {fallback_stage}.sh");
+        path
+    } else {
+        return Ok(false);
+    };
+
+    let script_name = script_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(stage);
+    info!("Executing metamodule {script_name}");
+    crate::module::exec_script(&script_path, wait)?;
+    info!("Metamodule {script_name} executed successfully");
+    Ok(true)
+}

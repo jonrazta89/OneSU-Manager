@@ -383,6 +383,52 @@ pub fn exec_stage_script(stage: &str, wait: ScriptWait) -> Result<()> {
     Ok(())
 }
 
+/// Execute `stage.sh`, falling back to `fallback_stage.sh` only when the
+/// module does not provide the primary late-load script. This lets legacy
+/// modules such as Zygisk Next and LSPosed reuse their post-fs-data hooks in
+/// late-load/jailbreak mode without running both scripts.
+pub fn exec_stage_script_with_fallback(
+    stage: &str,
+    fallback_stage: &str,
+    wait: ScriptWait,
+) -> Result<bool> {
+    let metamodule_dir = metamodule::get_metamodule_path().and_then(|path| canonicalize(path).ok());
+    let mut fallback_ran = false;
+
+    foreach_active_module(|module| {
+        if metamodule_dir.as_ref().is_some_and(|meta_dir| {
+            canonicalize(module).is_ok_and(|resolved| resolved == *meta_dir)
+        }) {
+            return Ok(());
+        }
+
+        let primary = module.join(format!("{stage}.sh"));
+        let fallback = module.join(format!("{fallback_stage}.sh"));
+        let script_path = if primary.exists() {
+            if fallback.exists() {
+                info!(
+                    "{} provides {stage}.sh; skipping legacy {fallback_stage}.sh",
+                    module.display()
+                );
+            }
+            primary
+        } else if fallback.exists() {
+            info!(
+                "{} has no {stage}.sh; running legacy {fallback_stage}.sh",
+                module.display()
+            );
+            fallback_ran = true;
+            fallback
+        } else {
+            return Ok(());
+        };
+
+        exec_script(&script_path, wait)
+    })?;
+
+    Ok(fallback_ran)
+}
+
 pub fn exec_common_scripts(dir: &str, wait: ScriptWait) -> Result<()> {
     let script_dir = Path::new(defs::ADB_DIR).join(dir);
     if !script_dir.exists() {
@@ -403,6 +449,53 @@ pub fn exec_common_scripts(dir: &str, wait: ScriptWait) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// Run scripts from `primary_dir`, then legacy scripts from `fallback_dir`
+/// unless a script with the same file name already exists in the primary
+/// directory. Returns whether any fallback script was executed.
+pub fn exec_common_scripts_with_fallback(
+    primary_dir: &str,
+    fallback_dir: &str,
+    wait: ScriptWait,
+) -> Result<bool> {
+    exec_common_scripts(primary_dir, wait)?;
+
+    let primary_path = Path::new(defs::ADB_DIR).join(primary_dir);
+    let fallback_path = Path::new(defs::ADB_DIR).join(fallback_dir);
+    if !fallback_path.exists() {
+        return Ok(false);
+    }
+
+    let mut fallback_ran = false;
+    for entry in std::fs::read_dir(&fallback_path)?.flatten() {
+        let path = entry.path();
+        if !is_executable(&path) {
+            warn!("{} is not executable, skip", path.display());
+            continue;
+        }
+
+        let Some(file_name) = path.file_name() else {
+            continue;
+        };
+        if primary_path.join(file_name).exists() {
+            info!(
+                "{} has a {primary_dir} replacement; skipping legacy {fallback_dir}/{}",
+                path.display(),
+                file_name.to_string_lossy()
+            );
+            continue;
+        }
+
+        info!(
+            "no {primary_dir} replacement for {}; running legacy {fallback_dir} script",
+            path.display()
+        );
+        exec_script(&path, wait)?;
+        fallback_ran = true;
+    }
+
+    Ok(fallback_ran)
 }
 
 pub fn load_system_prop() -> Result<()> {

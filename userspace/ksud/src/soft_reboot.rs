@@ -44,9 +44,8 @@ const SERVICE_STOP_TIMEOUT: Duration = Duration::from_secs(10);
 /// If post-fs-data is still not done after this, start the Android services anyway
 /// so the device never stays frozen with SurfaceFlinger/zygote stopped.
 const POST_FS_DATA_WATCHDOG: Duration = Duration::from_secs(60);
-/// Upper bound for flushing filesystems. `sync()` can block on a stuck filesystem
-/// (e.g. a FUSE mount) and must never wedge the soft reboot.
-const SYNC_TIMEOUT: Duration = Duration::from_secs(5);
+/// Upper bound for one `/system/bin/stop` or `/system/bin/start` invocation.
+const SERVICE_COMMAND_TIMEOUT: Duration = Duration::from_secs(12);
 /// Services stopped/started by AOSP's /system/bin/stop and start.
 const DEFAULT_SERVICES: [&str; 4] = ["netd", "surfaceflinger", "audioserver", "zygote"];
 
@@ -245,7 +244,7 @@ const CRASH_RECOVERY_PROPS: [&str; 17] = [
     "sys.rescuepartyplus.temp_mitigation_count",
 ];
 
-fn reset_crash_recovery_state() -> Result<()> {
+pub fn reset_crash_recovery_state() -> Result<()> {
     sys_prop::init().context("Failed to initialize system property API")?;
     let rp = resetprop();
     let rp_persistent = resetprop_persistent();
@@ -308,6 +307,43 @@ fn wait_for_boot_completed() -> Result<()> {
     Ok(())
 }
 
+/// Run a service control binary without allowing it to block the reboot forever.
+fn run_service_command_bounded(command: &str) -> Option<std::process::ExitStatus> {
+    let mut child = match Command::new(command).env("PATH", DEFAULT_PATH).spawn() {
+        Ok(child) => child,
+        Err(e) => {
+            warn!("failed to spawn {command}: {e}");
+            return None;
+        }
+    };
+
+    let deadline = Instant::now() + SERVICE_COMMAND_TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Some(status),
+            Ok(None) => {}
+            Err(e) => {
+                warn!("failed to wait for {command}: {e}");
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+
+        if Instant::now() >= deadline {
+            warn!(
+                "{command} timed out after {}s",
+                SERVICE_COMMAND_TIMEOUT.as_secs()
+            );
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
 /// Stop or start the default Android userspace services.
 ///
 /// Prefers AOSP's `/system/bin/{stop,start}` with an explicit PATH, then falls back to the
@@ -318,22 +354,26 @@ fn control_services(start: bool) -> bool {
     let absolute = format!("/system/bin/{name}");
     let mut failures = Vec::new();
     for command in [absolute.as_str(), name] {
-        match Command::new(command).env("PATH", DEFAULT_PATH).status() {
-            Ok(status) if status.success() => {
+        append_soft_reboot_log(&format!("service control: {command}"));
+        match run_service_command_bounded(command) {
+            Some(status) if status.success() => {
                 info!("{command} succeeded");
+                append_soft_reboot_log(&format!("{command} succeeded"));
                 return true;
             }
-            Ok(status) => {
+            Some(status) => {
                 warn!("{command} exited with status: {status}");
+                append_soft_reboot_log(&format!("{command} failed: {status}"));
                 failures.push(format!("{command}: {status}"));
             }
-            Err(e) => {
-                warn!("failed to run {command}: {e}");
-                failures.push(format!("{command}: {e}"));
+            None => {
+                append_soft_reboot_log(&format!("{command} timed out or could not start"));
+                failures.push(format!("{command}: timeout/spawn failure"));
             }
         }
     }
     warn!("falling back to init control properties for {name}");
+    append_soft_reboot_log(&format!("falling back to ctl.{name} properties"));
 
     let mut services: Vec<&str> = DEFAULT_SERVICES.to_vec();
     if !matches!(
@@ -360,12 +400,17 @@ fn control_services(start: bool) -> bool {
                 info!("ctl for optional service {service} failed: {ret}");
             } else {
                 warn!("failed to set ctl for {service}: {ret}");
+                append_soft_reboot_log(&format!("ctl.{name} {service} failed: {ret}"));
                 ok = false;
             }
         }
     }
     if !ok {
         error!("all methods to run {name} failed: {}", failures.join("; "));
+        append_soft_reboot_log(&format!(
+            "all methods to run {name} failed: {}",
+            failures.join("; ")
+        ));
     }
     ok
 }
@@ -463,35 +508,6 @@ fn spawn_start_watchdog(done: Arc<AtomicBool>) {
         });
 }
 
-/// Flush filesystems with a timeout; never block the soft reboot on a stuck mount.
-fn sync_filesystems() {
-    step("sync");
-    let (tx, rx) = std::sync::mpsc::channel();
-    let spawn_result = thread::Builder::new()
-        .name("soft-reboot-sync".to_string())
-        .spawn(move || {
-            rustix::fs::sync();
-            let _ = tx.send(());
-        });
-    if let Err(e) = spawn_result {
-        warn!("failed to spawn sync thread: {e}");
-        append_soft_reboot_log(&format!("failed to spawn sync thread: {e}"));
-        return;
-    }
-    if rx.recv_timeout(SYNC_TIMEOUT).is_ok() {
-        step("sync done");
-    } else {
-        warn!(
-            "sync did not finish in {}s, continuing",
-            SYNC_TIMEOUT.as_secs()
-        );
-        append_soft_reboot_log(&format!(
-            "sync did not finish in {}s, continuing",
-            SYNC_TIMEOUT.as_secs()
-        ));
-    }
-}
-
 pub fn soft_reboot() -> Result<()> {
     // check it avoid user click "soft_reboot" in manager when version mismatch
     if let Err(e) = ksucalls::ensure_uapi_version_matched() {
@@ -523,8 +539,9 @@ pub fn soft_reboot() -> Result<()> {
         append_soft_reboot_log(&format!("reset boot completed failed: {e:#}"));
     }
 
-    sync_filesystems();
-
+    // Do not call sync(2) here: on this Samsung/FUSE stack it can block in D
+    // state and the known-good soft reboot sequence never performed one.
+    // init and the service shutdown path flush what is needed.
     step("emulated-soft-reboot stage");
     run_stage(
         "emulated-soft-reboot",

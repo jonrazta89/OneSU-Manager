@@ -181,6 +181,49 @@ pub fn run_stage(stage: &str, wait: ScriptWait) {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LateLoadStageResult {
+    /// True when a legacy post-fs-data script was replayed because the module
+    /// did not provide a native late-load script.
+    pub legacy_post_fs_data: bool,
+}
+
+/// Run the late-load stage while retaining compatibility with modules that
+/// only implement post-fs-data.sh/post-fs-data.d. Native late-load scripts
+/// always take precedence and legacy scripts are not run alongside them.
+pub fn run_late_load_stage(wait: ScriptWait) -> LateLoadStageResult {
+    utils::umask(0);
+
+    let mut result = LateLoadStageResult::default();
+
+    if utils::has_magisk() {
+        warn!("Magisk detected, skip late-load compatibility stage");
+        return result;
+    }
+
+    if crate::utils::is_safe_mode() {
+        warn!("safe mode, skip late-load compatibility stage");
+        return result;
+    }
+
+    match crate::module::exec_common_scripts_with_fallback("late-load.d", "post-fs-data.d", wait) {
+        Ok(ran) => result.legacy_post_fs_data |= ran,
+        Err(e) => warn!("Failed to exec common late-load/post-fs-data scripts: {e}"),
+    }
+
+    match metamodule::exec_stage_script_with_fallback("late-load", "post-fs-data", wait) {
+        Ok(ran) => result.legacy_post_fs_data |= ran,
+        Err(e) => warn!("Failed to exec metamodule late-load/post-fs-data script: {e}"),
+    }
+
+    match crate::module::exec_stage_script_with_fallback("late-load", "post-fs-data", wait) {
+        Ok(ran) => result.legacy_post_fs_data |= ran,
+        Err(e) => warn!("Failed to exec late-load/post-fs-data scripts: {e}"),
+    }
+
+    result
+}
+
 pub fn on_services() {
     if let Err(e) = ksucalls::ensure_uapi_version_matched() {
         error!("{e:#}, skip on_services");

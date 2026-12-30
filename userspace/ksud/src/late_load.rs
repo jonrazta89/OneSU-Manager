@@ -1,10 +1,19 @@
 use anyhow::{Context, Result};
 use log::{info, warn};
 use rustix::cstr;
-use std::{process::Command, time::Instant};
+use std::{
+    ffi::CString,
+    fs::OpenOptions,
+    io::Write,
+    process::Command,
+    thread,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
 
 use crate::module::{ScriptWait, handle_updated_modules, prune_modules};
-use crate::{assets, defs, init_event, metamodule, restorecon, utils};
+use crate::{assets, defs, init_event, metamodule, restorecon, soft_reboot, utils};
+
+const LATE_LOAD_LOG: &str = "/data/adb/ksu/log/late-load.log";
 
 fn dump_process_info(label: &str) {
     use rustix::process::{getgid, getgroups, getpid, getuid};
@@ -33,6 +42,75 @@ fn dump_process_info(label: &str) {
         groups.join(","),
         selinux.trim(),
     );
+}
+
+fn append_late_load_log(message: &str) {
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    if let Some(parent) = std::path::Path::new(LATE_LOAD_LOG).parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(mut file) = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(LATE_LOAD_LOG)
+    {
+        let _ = writeln!(file, "[{timestamp}] {message}");
+    }
+}
+
+fn set_init_control(command: &str, service: &str) -> Result<()> {
+    let command = CString::new(command)?;
+    let service = CString::new(service)?;
+    // SAFETY: both C strings are NUL-terminated and live for the call.
+    let ret = unsafe { libc::__system_property_set(command.as_ptr(), service.as_ptr()) };
+    if ret != 0 {
+        anyhow::bail!("__system_property_set failed for ctl command ({ret})");
+    }
+    Ok(())
+}
+
+/// Legacy post-fs-data modules start daemons that expect to be present before
+/// zygote starts. In late-load mode zygote is already running, so after their
+/// service hooks have had a moment to start, ask init to restart zygote once.
+fn restart_zygote_for_legacy_modules() {
+    append_late_load_log(
+        "legacy post-fs-data module stage ran; waiting 5s for service-stage daemons",
+    );
+    info!("legacy late-load compatibility stage ran; waiting for service daemons");
+    thread::sleep(Duration::from_secs(5));
+
+    if utils::getprop("sys.boot_completed").as_deref() != Some("1") {
+        append_late_load_log("boot is not completed; skipping zygote restart");
+        return;
+    }
+
+    // A deliberate zygote/system-server restart must not be counted as a boot loop.
+    if let Err(e) = soft_reboot::reset_crash_recovery_state() {
+        warn!("failed to reset crash recovery before zygote restart: {e:#}");
+        append_late_load_log(&format!("crash recovery reset failed: {e:#}"));
+    }
+
+    for service in ["zygote", "zygote_secondary"] {
+        let state_prop = format!("init.svc.{service}");
+        if service == "zygote_secondary" && utils::getprop(&state_prop).is_none() {
+            continue;
+        }
+
+        append_late_load_log(&format!("requesting ctl.restart {service}"));
+        if let Err(e) = set_init_control("ctl.restart", service) {
+            warn!("failed to restart {service} via property: {e:#}");
+            append_late_load_log(&format!("property restart failed for {service}: {e:#}"));
+            let status = Command::new("/system/bin/setprop")
+                .args(["ctl.restart", service])
+                .status();
+            append_late_load_log(&format!("setprop fallback for {service}: {status:?}"));
+        }
+    }
+
+    append_late_load_log("zygote restart requested; Manager will be restarted by Android");
+    info!("zygote restart requested for late-load module activation");
 }
 
 pub fn run(package_name: &String, kmi: Option<String>, allow_shell: bool) -> Result<()> {
@@ -115,9 +193,15 @@ pub fn run(package_name: &String, kmi: Option<String>, allow_shell: bool) -> Res
         warn!("init features failed: {e}");
     }
 
-    // 8. Execute late-load stage scripts with a shared boot deadline
+    // 8. Execute native late-load scripts, replaying post-fs-data.sh for
+    // legacy modules that do not provide a late-load replacement.
     let wait = ScriptWait::Until(Instant::now() + defs::BOOT_STAGE_TIMEOUT);
-    init_event::run_stage("late-load", wait);
+    append_late_load_log("late-load stage start");
+    let late_load_result = init_event::run_late_load_stage(wait);
+    append_late_load_log(&format!(
+        "late-load stage done (legacy post-fs-data={})",
+        late_load_result.legacy_post_fs_data
+    ));
 
     // 9. Load system.prop
     if let Err(e) = crate::module::load_system_prop() {
@@ -133,23 +217,34 @@ pub fn run(package_name: &String, kmi: Option<String>, allow_shell: bool) -> Res
     init_event::run_stage("post-mount", wait);
 
     // 12. Execute service stage scripts (non-blocking)
+    append_late_load_log("service stage start");
     init_event::run_stage("service", ScriptWait::NoWait);
+    append_late_load_log("service stage spawned");
 
     // 13. Execute boot-completed stage scripts (non-blocking)
     init_event::run_stage("boot-completed", ScriptWait::NoWait);
 
-    // 14. Restart Manager so it gets a fresh ksu fd from the newly loaded kernel module
-    info!("Restarting KernelSU Manager {package_name}...");
-    let _ = Command::new("am")
-        .args(["force-stop", package_name])
-        .status();
-    let _ = Command::new("am")
-        .args([
-            "start",
-            "-n",
-            &format!("{package_name}/me.weishu.kernelsu.ui.MainActivity"),
-        ])
-        .status();
+    // 14. Legacy Zygisk/LSPosed modules need a fresh zygote after their daemons
+    // are started. Restarting zygote also restarts the Manager, so only use
+    // the explicit Manager relaunch when no zygote restart was requested.
+    if late_load_result.legacy_post_fs_data {
+        restart_zygote_for_legacy_modules();
+    } else {
+        // Restart Manager so it gets a fresh ksu fd from the newly loaded kernel module.
+        append_late_load_log("restarting Manager");
+        info!("Restarting KernelSU Manager {package_name}...");
+        let _ = Command::new("am")
+            .args(["force-stop", package_name])
+            .status();
+        let _ = Command::new("am")
+            .args([
+                "start",
+                "-n",
+                &format!("{package_name}/me.weishu.kernelsu.ui.MainActivity"),
+            ])
+            .status();
+    }
 
+    append_late_load_log("late-load finished");
     Ok(())
 }
