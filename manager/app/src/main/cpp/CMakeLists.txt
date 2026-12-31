@@ -11,13 +11,16 @@ elseif(ANDROID_ABI STREQUAL "x86_64")
 elseif(ANDROID_ABI STREQUAL "riscv64")
     set(NDK_TRIPLE "riscv64-linux-android")
 endif()
-include_directories("/opt/android-ndk-r27d/toolchains/llvm/prebuilt/linux-arm64/sysroot/usr/include/c++/v1")
+if(NOT ANDROID_TOOLCHAIN_ROOT)
+    set(ANDROID_TOOLCHAIN_ROOT "${CMAKE_ANDROID_NDK}/toolchains/llvm/prebuilt/${ANDROID_HOST_TAG}")
+endif()
+include_directories("${ANDROID_TOOLCHAIN_ROOT}/sysroot/usr/include/c++/v1")
 link_libraries(
-    "/opt/android-ndk-r27d/toolchains/llvm/prebuilt/linux-arm64/sysroot/usr/lib/${NDK_TRIPLE}/libc++_static.a"
-    "/opt/android-ndk-r27d/toolchains/llvm/prebuilt/linux-arm64/sysroot/usr/lib/${NDK_TRIPLE}/libc++abi.a"
+    "${ANDROID_TOOLCHAIN_ROOT}/sysroot/usr/lib/${NDK_TRIPLE}/libc++_static.a"
+    "${ANDROID_TOOLCHAIN_ROOT}/sysroot/usr/lib/${NDK_TRIPLE}/libc++abi.a"
 )
 add_library(kernelsu SHARED jni.cc ksu.cc)
-target_include_directories(kernelsu PRIVATE .)
+target_include_directories(kernelsu PRIVATE . ${CMAKE_CURRENT_SOURCE_DIR}/../../../../..)
 find_library(log-lib log)
 target_link_libraries(kernelsu ${log-lib})
 add_library(adbroot SHARED adbroot.cc)
